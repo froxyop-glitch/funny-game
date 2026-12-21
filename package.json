@@ -1,0 +1,14 @@
+{
+  "name": "edo-magistrate-patrol-3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node build.mjs && node server.js",
+    "build": "node build.mjs",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "three": "^0.172.0"
+  }
+}

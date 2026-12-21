@@ -1,0 +1,39 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const dist = path.join(root, 'dist');
+
+fs.rmSync(dist, { recursive: true, force: true });
+fs.mkdirSync(dist, { recursive: true });
+
+// Copy static public assets & manifest
+fs.cpSync(path.join(root, 'public'), dist, { recursive: true });
+
+// Copy pure ES module Three.js files into dist/vendor/three
+const vendorBuild = path.join(dist, 'vendor', 'three', 'build');
+const vendorLoaders = path.join(dist, 'vendor', 'three', 'examples', 'jsm', 'loaders');
+const vendorUtils = path.join(dist, 'vendor', 'three', 'examples', 'jsm', 'utils');
+fs.mkdirSync(vendorBuild, { recursive: true });
+fs.mkdirSync(vendorLoaders, { recursive: true });
+fs.mkdirSync(vendorUtils, { recursive: true });
+
+const nmThree = path.join(root, 'node_modules', 'three');
+for (const f of ['three.module.js', 'three.core.js']) {
+  fs.copyFileSync(path.join(nmThree, 'build', f), path.join(vendorBuild, f));
+}
+fs.copyFileSync(
+  path.join(nmThree, 'examples', 'jsm', 'loaders', 'GLTFLoader.js'),
+  path.join(vendorLoaders, 'GLTFLoader.js')
+);
+fs.copyFileSync(
+  path.join(nmThree, 'examples', 'jsm', 'utils', 'BufferGeometryUtils.js'),
+  path.join(vendorUtils, 'BufferGeometryUtils.js')
+);
+
+// Copy app entry & src
+fs.copyFileSync(path.join(root, 'index.html'), path.join(dist, 'index.html'));
+fs.cpSync(path.join(root, 'src'), path.join(dist, 'src'), { recursive: true });
+
+console.log('Built static PC/Mobile WebGL game cleanly into dist/');

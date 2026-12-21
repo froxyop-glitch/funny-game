@@ -1,0 +1,9 @@
+{
+  "name": "Edo Street Patrol 3D",
+  "short_name": "EdoPatrol3D",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0d1321",
+  "theme_color": "#1d2d44"
+}

@@ -1,0 +1,296 @@
+{
+  "streetWalkBounds": {
+    "minX": -2.85,
+    "maxX": 2.85,
+    "minZ": -58.0,
+    "maxZ": 4.5
+  },
+  "colliders": [
+    {
+      "name": "Gate_Post_L",
+      "minX": -3.425,
+      "maxX": -2.975,
+      "minZ": -54.225,
+      "maxZ": -53.775
+    },
+    {
+      "name": "Gate_Post_R",
+      "minX": 2.975,
+      "maxX": 3.425,
+      "minZ": -54.225,
+      "maxZ": -53.775
+    },
+    {
+      "name": "Gate_Wall_L",
+      "minX": -8.95,
+      "maxX": -3.45,
+      "minZ": -54.2,
+      "maxZ": -53.8
+    },
+    {
+      "name": "Gate_Wall_R",
+      "minX": 3.45,
+      "maxX": 8.95,
+      "minZ": -54.2,
+      "maxZ": -53.8
+    },
+    {
+      "name": "AndonR_Pedestal",
+      "minX": 2.763,
+      "maxX": 3.837,
+      "minZ": -3.837,
+      "maxZ": -2.763
+    },
+    {
+      "name": "Barrel_1_Body",
+      "minX": -3.706,
+      "maxX": -3.194,
+      "minZ": -6.16,
+      "maxZ": -5.64
+    },
+    {
+      "name": "Barrel_1_Hoop_0.36",
+      "minX": -3.718,
+      "maxX": -3.182,
+      "minZ": -6.172,
+      "maxZ": -5.628
+    },
+    {
+      "name": "Barrel_2_Body",
+      "minX": -4.086,
+      "maxX": -3.614,
+      "minZ": -6.44,
+      "maxZ": -5.96
+    },
+    {
+      "name": "Barrel_2_Hoop_0.34",
+      "minX": -4.098,
+      "maxX": -3.602,
+      "minZ": -6.452,
+      "maxZ": -5.948
+    },
+    {
+      "name": "Barrel_3_Body",
+      "minX": -3.746,
+      "maxX": -3.254,
+      "minZ": -6.8,
+      "maxZ": -6.3
+    },
+    {
+      "name": "Barrel_3_Hoop_0.35",
+      "minX": -3.758,
+      "maxX": -3.242,
+      "minZ": -6.812,
+      "maxZ": -6.288
+    },
+    {
+      "name": "Barrel_4_Body",
+      "minX": -3.756,
+      "maxX": -3.244,
+      "minZ": -11.66,
+      "maxZ": -11.14
+    },
+    {
+      "name": "Barrel_4_Hoop_0.36",
+      "minX": -3.768,
+      "maxX": -3.232,
+      "minZ": -11.672,
+      "maxZ": -11.128
+    },
+    {
+      "name": "Barrel_5_Body",
+      "minX": -4.086,
+      "maxX": -3.614,
+      "minZ": -12.14,
+      "maxZ": -11.66
+    },
+    {
+      "name": "Barrel_5_Hoop_0.34",
+      "minX": -4.098,
+      "maxX": -3.602,
+      "minZ": -12.152,
+      "maxZ": -11.648
+    },
+    {
+      "name": "Barrel_6_Body",
+      "minX": 3.155,
+      "maxX": 3.745,
+      "minZ": -5.4,
+      "maxZ": -4.8
+    },
+    {
+      "name": "Barrel_6_Hoop_0.42",
+      "minX": 3.143,
+      "maxX": 3.757,
+      "minZ": -5.412,
+      "maxZ": -4.788
+    },
+    {
+      "name": "Barrel_7_Body",
+      "minX": 3.604,
+      "maxX": 4.096,
+      "minZ": -5.75,
+      "maxZ": -5.25
+    },
+    {
+      "name": "Barrel_7_Hoop_0.35",
+      "minX": 3.592,
+      "maxX": 4.108,
+      "minZ": -5.762,
+      "maxZ": -5.238
+    },
+    {
+      "name": "Barrel_8_Body",
+      "minX": 3.214,
+      "maxX": 3.686,
+      "minZ": -10.44,
+      "maxZ": -9.96
+    },
+    {
+      "name": "Barrel_8_Hoop_0.33",
+      "minX": 3.202,
+      "maxX": 3.698,
+      "minZ": -10.452,
+      "maxZ": -9.948
+    },
+    {
+      "name": "Barrel_9_Body",
+      "minX": 3.584,
+      "maxX": 4.056,
+      "minZ": -10.84,
+      "maxZ": -10.36
+    },
+    {
+      "name": "Barrel_9_Hoop_0.33",
+      "minX": 3.572,
+      "maxX": 4.068,
+      "minZ": -10.852,
+      "maxZ": -10.348
+    },
+    {
+      "name": "Barrel_10_Body",
+      "minX": 3.234,
+      "maxX": 3.726,
+      "minZ": -16.75,
+      "maxZ": -16.25
+    },
+    {
+      "name": "Barrel_10_Hoop_0.35",
+      "minX": 3.222,
+      "maxX": 3.738,
+      "minZ": -16.762,
+      "maxZ": -16.238
+    },
+    {
+      "name": "Barrel_11_Body",
+      "minX": 3.614,
+      "maxX": 4.086,
+      "minZ": -17.24,
+      "maxZ": -16.76
+    },
+    {
+      "name": "Barrel_11_Hoop_0.34",
+      "minX": 3.602,
+      "maxX": 4.098,
+      "minZ": -17.252,
+      "maxZ": -16.748
+    },
+    {
+      "name": "Banner_L1",
+      "minX": -3.459,
+      "maxX": -3.041,
+      "minZ": -13.76,
+      "maxZ": -13.24
+    },
+    {
+      "name": "Banner_L2",
+      "minX": -3.459,
+      "maxX": -3.041,
+      "minZ": -22.26,
+      "maxZ": -21.74
+    },
+    {
+      "name": "Banner_R1",
+      "minX": 3.041,
+      "maxX": 3.459,
+      "minZ": -14.46,
+      "maxZ": -13.94
+    },
+    {
+      "name": "Banner_R2",
+      "minX": 3.041,
+      "maxX": 3.459,
+      "minZ": -23.76,
+      "maxZ": -23.24
+    }
+  ],
+  "lanterns": [
+    [
+      -3.35,
+      0.95,
+      -3.6
+    ],
+    [
+      3.3,
+      0.72,
+      -3.3
+    ]
+  ],
+  "barrels": [
+    [
+      -3.45,
+      0.46,
+      -5.9
+    ],
+    [
+      -3.85,
+      0.44,
+      -6.2
+    ],
+    [
+      -3.5,
+      0.45,
+      -6.55
+    ],
+    [
+      -3.5,
+      0.46,
+      -11.4
+    ],
+    [
+      -3.85,
+      0.44,
+      -11.9
+    ],
+    [
+      3.45,
+      0.54,
+      -5.1
+    ],
+    [
+      3.85,
+      0.45,
+      -5.5
+    ],
+    [
+      3.45,
+      0.42,
+      -10.2
+    ],
+    [
+      3.82,
+      0.42,
+      -10.6
+    ],
+    [
+      3.48,
+      0.45,
+      -16.5
+    ],
+    [
+      3.85,
+      0.43,
+      -17.0
+    ]
+  ]
+}
