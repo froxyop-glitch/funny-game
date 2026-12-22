@@ -1,4 +1,4 @@
-/** Hybrid Background Music (./assets/bgm.mp3 with On/Off toggle) + Layered Shadow Fight Combat SFX Engine. */
+/** AI-Automated Character Vocal Formant Synthesizer + Spatial Physics Combat Foley Engine (Zero Music). */
 
 function readPref(key, fallback) {
   try {
@@ -19,21 +19,35 @@ function writePref(key, val) {
   }
 }
 
+const VOICE_PROFILES = {
+  naruto: {
+    baseFreq: 192,
+    jitter: 0.11,
+    formants: [
+      [720, 1340],
+      [640, 1180],
+      [540, 1620],
+    ],
+  },
+  itachi: {
+    baseFreq: 118,
+    jitter: 0.08,
+    formants: [
+      [520, 980],
+      [480, 1120],
+      [420, 880],
+    ],
+  },
+};
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
+    this.masterGain = null;
     this.sfxEnabled = readPref('edo_sfx_enabled', true);
-    this.bgmEnabled = readPref('edo_bgm_enabled', true);
-    this.lastStepTime = 0;
-
-    this.baseBgmVolume = 0.36;
-    this._duckTimer = null;
     this._listeners = new Set();
-
-    this.bgm = new Audio('./assets/bgm.mp3');
-    this.bgm.loop = true;
-    this.bgm.preload = 'auto';
-    this.bgm.volume = this.baseBgmVolume;
+    this._lastStepTs = { naruto: 0, itachi: 0, 1: 0, 2: 0 };
+    this._lastVoiceTs = { naruto: 0, itachi: 0, 1: 0, 2: 0 };
 
     this._bindAutoUnlock();
   }
@@ -52,7 +66,7 @@ class SoundEngine {
   }
 
   _notify() {
-    const state = { bgmEnabled: this.bgmEnabled, sfxEnabled: this.sfxEnabled };
+    const state = { sfxEnabled: this.sfxEnabled };
     for (const fn of this._listeners) fn(state);
   }
 
@@ -65,26 +79,6 @@ class SoundEngine {
 
   unlock() {
     if (this.sfxEnabled) this._ensure();
-    if (this.bgmEnabled && this.bgm.paused) {
-      this.bgm.play().catch(() => {});
-    }
-  }
-
-  setBgmEnabled(enabled) {
-    this.bgmEnabled = Boolean(enabled);
-    writePref('edo_bgm_enabled', this.bgmEnabled);
-    if (this.bgmEnabled) {
-      this.bgm.volume = this.baseBgmVolume;
-      this.bgm.play().catch(() => {});
-    } else {
-      this.bgm.pause();
-    }
-    this._notify();
-  }
-
-  toggleBgm() {
-    this.setBgmEnabled(!this.bgmEnabled);
-    return this.bgmEnabled;
   }
 
   setSfxEnabled(enabled) {
@@ -98,20 +92,24 @@ class SoundEngine {
     return this.sfxEnabled;
   }
 
-  duckBgm(vol = 0.14, durationMs = 1700) {
-    if (!this.bgmEnabled || this.bgm.paused) return;
-    if (this._duckTimer) clearTimeout(this._duckTimer);
-    this.bgm.volume = vol;
-    this._duckTimer = setTimeout(() => {
-      this.bgm.volume = this.baseBgmVolume;
-    }, durationMs);
-  }
-
   _ensure() {
     if (!this.sfxEnabled) return null;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) this.ctx = new AudioCtx();
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -14;
+        comp.knee.value = 18;
+        comp.ratio.value = 6;
+        comp.attack.value = 0.004;
+        comp.release.value = 0.16;
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0.92;
+        gain.connect(comp);
+        comp.connect(this.ctx.destination);
+        this.masterGain = gain;
+      }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -119,7 +117,17 @@ class SoundEngine {
     return this.ctx;
   }
 
-  playTone(freq, duration = 0.14, type = 'sine', gainVal = 0.12, endFreq = null, delaySec = 0) {
+  _panNode(ctx, panX = 0) {
+    if (typeof ctx.createStereoPanner === 'function') {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-0.75, Math.min(0.75, panX / 6.0));
+      p.connect(this.masterGain || ctx.destination);
+      return p;
+    }
+    return this.masterGain || ctx.destination;
+  }
+
+  playTone(freq, duration = 0.14, type = 'sine', gainVal = 0.12, endFreq = null, delaySec = 0, panX = 0) {
     const ctx = this._ensure();
     if (!ctx) return;
     const t0 = ctx.currentTime + delaySec;
@@ -130,15 +138,15 @@ class SoundEngine {
     if (endFreq !== null) {
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + duration);
     }
-    gain.gain.setValueAtTime(gainVal, t0);
+    gain.gain.setValueAtTime(Math.max(0.001, gainVal), t0);
     gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this._panNode(ctx, panX));
     osc.start(t0);
     osc.stop(t0 + duration);
   }
 
-  playNoise(duration = 0.12, gainVal = 0.14, filterFreq = 900, filterType = 'bandpass', delaySec = 0) {
+  playNoise(duration = 0.12, gainVal = 0.14, filterFreq = 900, filterType = 'bandpass', delaySec = 0, panX = 0, q = 1.1) {
     const ctx = this._ensure();
     if (!ctx) return;
     const t0 = ctx.currentTime + delaySec;
@@ -146,97 +154,257 @@ class SoundEngine {
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
     for (let i = 0; i < len; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.35);
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.25);
     }
     const src = ctx.createBufferSource();
     src.buffer = buf;
     const filter = ctx.createBiquadFilter();
     filter.type = filterType;
     filter.frequency.setValueAtTime(filterFreq, t0);
+    filter.Q.value = q;
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(gainVal, t0);
+    gain.gain.setValueAtTime(Math.max(0.001, gainVal), t0);
     gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this._panNode(ctx, panX));
     src.start(t0);
   }
 
-  playFootstep(running = false) {
+  /**
+   * AI-automated procedural vocal tract formant synthesis per hero ('naruto' | 'itachi').
+   * Produces distinct effort grunts, kiais, hurt winces, block braces, and KO shouts without external audio.
+   */
+  playCharacterVoice(charId = 'naruto', kind = 'jab', panX = 0, slotKey = null) {
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const cooldownKey = slotKey || charId;
     const nowMs = performance.now();
-    const interval = running ? 220 : 350;
-    if (nowMs - this.lastStepTime < interval) return;
-    this.lastStepTime = nowMs;
-    this.playTone(running ? 118 : 92, 0.055, 'triangle', 0.065, 42);
-    this.playNoise(0.04, 0.045, 520, 'lowpass');
+    const minGap = kind === 'ko' || kind === 'victory' || kind === 'special' ? 40 : 165;
+    if (nowMs - (this._lastVoiceTs[cooldownKey] || 0) < minGap) return;
+    this._lastVoiceTs[cooldownKey] = nowMs;
+
+    const prof = VOICE_PROFILES[charId] || VOICE_PROFILES.naruto;
+    const jit = 1 + (Math.random() * 2 - 1) * prof.jitter;
+    const [f1, f2] = prof.formants[Math.floor(Math.random() * prof.formants.length)];
+
+    let dur = 0.13;
+    let fStart = prof.baseFreq * jit;
+    let fPeak = fStart * 1.15;
+    let fEnd = fStart * 0.78;
+    let vol = 0.22;
+    let breath = 0.11;
+
+    if (kind === 'jab' || kind === 'dash') {
+      dur = kind === 'dash' ? 0.09 : 0.12;
+      fStart = prof.baseFreq * 1.02 * jit;
+      fPeak = fStart * 1.16;
+      fEnd = fStart * 0.85;
+      vol = kind === 'dash' ? 0.13 : 0.18;
+      breath = 0.14;
+    } else if (kind === 'kick') {
+      dur = 0.17;
+      fStart = prof.baseFreq * 1.08 * jit;
+      fPeak = fStart * 1.32;
+      fEnd = fStart * 0.82;
+      vol = 0.23;
+      breath = 0.15;
+    } else if (kind === 'heavy') {
+      dur = 0.22;
+      fStart = prof.baseFreq * 1.04 * jit;
+      fPeak = fStart * 1.42;
+      fEnd = fStart * 0.88;
+      vol = 0.26;
+      breath = 0.18;
+    } else if (kind === 'special') {
+      dur = 0.38;
+      fStart = prof.baseFreq * 0.96 * jit;
+      fPeak = fStart * 1.56;
+      fEnd = fStart * 1.12;
+      vol = 0.30;
+      breath = 0.20;
+    } else if (kind === 'guard') {
+      dur = 0.10;
+      fStart = prof.baseFreq * 0.88 * jit;
+      fPeak = fStart * 0.95;
+      fEnd = fStart * 0.72;
+      vol = 0.18;
+      breath = 0.16;
+    } else if (kind === 'hurt') {
+      dur = 0.16;
+      fStart = prof.baseFreq * 1.14 * jit;
+      fPeak = fStart * 0.95;
+      fEnd = fStart * 0.62;
+      vol = 0.24;
+      breath = 0.13;
+    } else if (kind === 'ko') {
+      dur = 0.52;
+      fStart = prof.baseFreq * 1.18 * jit;
+      fPeak = fStart * 0.98;
+      fEnd = fStart * 0.44;
+      vol = 0.32;
+      breath = 0.22;
+    } else if (kind === 'victory') {
+      dur = 0.26;
+      fStart = prof.baseFreq * 0.95 * jit;
+      fPeak = fStart * 1.28;
+      fEnd = fStart * 1.08;
+      vol = 0.24;
+      breath = 0.12;
+    }
+
+    const t0 = ctx.currentTime;
+    const glottal = ctx.createOscillator();
+    glottal.type = 'sawtooth';
+    glottal.frequency.setValueAtTime(fStart, t0);
+    glottal.frequency.linearRampToValueAtTime(fPeak, t0 + dur * 0.28);
+    glottal.frequency.exponentialRampToValueAtTime(Math.max(40, fEnd), t0 + dur);
+
+    const sub = ctx.createOscillator();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(fStart * 0.5, t0);
+    sub.frequency.exponentialRampToValueAtTime(Math.max(30, fEnd * 0.5), t0 + dur);
+
+    const bpf1 = ctx.createBiquadFilter();
+    bpf1.type = 'bandpass';
+    bpf1.frequency.setValueAtTime(f1 * (0.95 + Math.random() * 0.1), t0);
+    bpf1.Q.value = 3.6;
+
+    const bpf2 = ctx.createBiquadFilter();
+    bpf2.type = 'bandpass';
+    bpf2.frequency.setValueAtTime(f2 * (0.95 + Math.random() * 0.1), t0);
+    bpf2.Q.value = 4.2;
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.001, t0);
+    env.gain.linearRampToValueAtTime(vol, t0 + 0.018);
+    env.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+
+    const dest = this._panNode(ctx, panX);
+    glottal.connect(bpf1);
+    glottal.connect(bpf2);
+    sub.connect(env);
+    bpf1.connect(env);
+    bpf2.connect(env);
+    env.connect(dest);
+
+    glottal.start(t0);
+    sub.start(t0);
+    glottal.stop(t0 + dur);
+    sub.stop(t0 + dur);
+
+    // Aspirated vocal breath transient
+    this.playNoise(dur * 0.75, breath, f2 * 1.1, 'bandpass', 0.005, panX, 1.5);
   }
 
-  playDash() {
-    this.playNoise(0.14, 0.18, 1700, 'bandpass');
-    this.playTone(290, 0.12, 'sine', 0.10, 95);
+  playClothRustle(panX = 0, heavy = false) {
+    this.playNoise(heavy ? 0.14 : 0.08, heavy ? 0.11 : 0.065, 1600 + Math.random() * 600, 'bandpass', 0, panX, 1.3);
   }
 
-  playJump() {
-    this.playTone(175, 0.16, 'sine', 0.13, 410);
-    this.playNoise(0.09, 0.06, 950, 'bandpass');
+  playFootstep(charId = 'naruto', panX = 0, running = false, slotKey = null) {
+    const nowMs = performance.now();
+    const key = slotKey || charId;
+    const interval = running ? 205 : 335;
+    if (nowMs - (this._lastStepTs[key] || 0) < interval) return;
+    this._lastStepTs[key] = nowMs;
+
+    const pitchShift = charId === 'itachi' ? 0.88 : 1.05;
+    this.playTone((running ? 124 : 96) * pitchShift * (0.94 + Math.random() * 0.12), 0.055, 'triangle', running ? 0.085 : 0.055, 38, 0, panX);
+    this.playNoise(0.045, running ? 0.065 : 0.04, 620, 'lowpass', 0, panX);
+    if (running) this.playClothRustle(panX, false);
   }
 
-  playWhoosh(heavy = false) {
-    this.playNoise(heavy ? 0.21 : 0.12, heavy ? 0.21 : 0.14, heavy ? 620 : 1400, 'bandpass');
-    this.playTone(heavy ? 240 : 340, heavy ? 0.17 : 0.09, 'triangle', 0.08, 88);
+  playLand(panX = 0, impactSpeed = 5) {
+    const scale = Math.min(1.6, Math.max(0.55, impactSpeed / 5.5));
+    this.playTone(95, 0.11, 'sine', 0.16 * scale, 32, 0, panX);
+    this.playNoise(0.09, 0.14 * scale, 480, 'lowpass', 0, panX);
+    this.playClothRustle(panX, true);
   }
 
-  playPunchHit() {
-    this.playNoise(0.11, 0.30, 1100, 'bandpass');
-    this.playTone(165, 0.13, 'sawtooth', 0.22, 42);
-    this.playTone(95, 0.14, 'sine', 0.24, 34);
+  playBounce(panX = 0, impactSpeed = 4) {
+    const scale = Math.min(1.4, Math.max(0.6, impactSpeed / 4.0));
+    this.playTone(105, 0.14, 'triangle', 0.20 * scale, 34, 0, panX);
+    this.playNoise(0.12, 0.18 * scale, 420, 'lowpass', 0, panX);
   }
 
-  playKickHit() {
-    this.playNoise(0.17, 0.34, 720, 'lowpass');
-    this.playTone(130, 0.19, 'square', 0.20, 34);
-    this.playTone(82, 0.22, 'sine', 0.28, 28);
+  playDash(charId = 'naruto', panX = 0, slotKey = null) {
+    this.playNoise(0.15, 0.20, 1850, 'bandpass', 0, panX, 1.4);
+    this.playTone(300, 0.12, 'sine', 0.11, 95, 0, panX);
+    this.playClothRustle(panX, true);
+    if (Math.random() < 0.72) this.playCharacterVoice(charId, 'dash', panX, slotKey);
   }
 
-  playUppercutHit() {
-    this.playNoise(0.20, 0.35, 1300, 'bandpass');
-    this.playTone(145, 0.20, 'sawtooth', 0.24, 320);
-    this.playTone(88, 0.24, 'sine', 0.28, 30);
+  playJump(charId = 'naruto', panX = 0, slotKey = null) {
+    this.playTone(175, 0.15, 'sine', 0.12, 420, 0, panX);
+    this.playClothRustle(panX, true);
+    this.playCharacterVoice(charId, 'jab', panX, slotKey);
   }
 
-  playSpecialCast() {
-    this.playTone(260, 0.26, 'sawtooth', 0.16, 820);
-    this.playTone(440, 0.24, 'triangle', 0.14, 1020, 0.04);
-    this.playNoise(0.22, 0.18, 1750, 'bandpass');
+  playWhoosh(charId = 'naruto', panX = 0, heavy = false, slotKey = null) {
+    this.playNoise(heavy ? 0.22 : 0.12, heavy ? 0.22 : 0.15, heavy ? 640 : 1450, 'bandpass', 0, panX);
+    this.playTone(heavy ? 245 : 350, heavy ? 0.17 : 0.09, 'triangle', 0.08, 86, 0, panX);
+    this.playClothRustle(panX, heavy);
+    this.playCharacterVoice(charId, heavy ? 'heavy' : 'jab', panX, slotKey);
   }
 
-  playSpecialHit() {
-    this.playNoise(0.32, 0.40, 620, 'lowpass');
-    this.playTone(230, 0.28, 'sawtooth', 0.26, 34);
-    this.playTone(88, 0.36, 'sine', 0.32, 24);
-    this.playTone(640, 0.22, 'triangle', 0.15, 150, 0.045);
+  playPunchHit(victimChar = 'itachi', panX = 0, victimSlot = null) {
+    this.playNoise(0.11, 0.32, 1180, 'bandpass', 0, panX);
+    this.playTone(172, 0.13, 'sawtooth', 0.22, 42, 0, panX);
+    this.playTone(98, 0.14, 'sine', 0.25, 34, 0, panX);
+    this.playCharacterVoice(victimChar, 'hurt', panX, victimSlot);
   }
 
-  playBlock() {
-    this.playTone(540, 0.10, 'square', 0.15, 210);
-    this.playTone(880, 0.09, 'triangle', 0.11, 420);
-    this.playNoise(0.08, 0.18, 2100, 'bandpass');
+  playKickHit(victimChar = 'itachi', panX = 0, victimSlot = null) {
+    this.playNoise(0.18, 0.36, 740, 'lowpass', 0, panX);
+    this.playTone(135, 0.19, 'square', 0.21, 34, 0, panX);
+    this.playTone(84, 0.23, 'sine', 0.30, 28, 0, panX);
+    this.playCharacterVoice(victimChar, 'hurt', panX, victimSlot);
   }
 
-  playClash() {
-    this.playTone(1120, 0.20, 'triangle', 0.20, 620);
-    this.playTone(740, 0.18, 'square', 0.14, 390);
-    this.playNoise(0.14, 0.24, 2400, 'bandpass');
+  playUppercutHit(victimChar = 'itachi', panX = 0, victimSlot = null) {
+    this.playNoise(0.21, 0.38, 1380, 'bandpass', 0, panX);
+    this.playTone(150, 0.21, 'sawtooth', 0.25, 330, 0, panX);
+    this.playTone(90, 0.25, 'sine', 0.30, 30, 0, panX);
+    this.playCharacterVoice(victimChar, 'hurt', panX, victimSlot);
   }
 
-  playWallSlam() {
-    this.playNoise(0.22, 0.30, 320, 'lowpass');
-    this.playTone(95, 0.24, 'sine', 0.28, 28);
+  playSpecialCast(charId = 'naruto', panX = 0, slotKey = null) {
+    this.playTone(260, 0.28, 'sawtooth', 0.17, 860, 0, panX);
+    this.playTone(440, 0.26, 'triangle', 0.14, 1080, 0.04, panX);
+    this.playNoise(0.24, 0.20, 1850, 'bandpass', 0, panX);
+    this.playCharacterVoice(charId, 'special', panX, slotKey);
   }
 
-  playCombo(hits) {
-    const base = Math.min(987, 440 + hits * 75);
-    this.playTone(base, 0.11, 'triangle', 0.12, base * 1.25);
+  playSpecialHit(victimChar = 'itachi', panX = 0, victimSlot = null) {
+    this.playNoise(0.32, 0.42, 640, 'lowpass', 0, panX);
+    this.playTone(235, 0.28, 'sawtooth', 0.28, 34, 0, panX);
+    this.playTone(88, 0.36, 'sine', 0.34, 24, 0, panX);
+    this.playTone(660, 0.22, 'triangle', 0.16, 150, 0.045, panX);
+    this.playCharacterVoice(victimChar, 'hurt', panX, victimSlot);
+  }
+
+  playBlock(defenderChar = 'itachi', panX = 0, defenderSlot = null) {
+    this.playTone(560, 0.10, 'square', 0.16, 210, 0, panX);
+    this.playTone(920, 0.09, 'triangle', 0.11, 440, 0, panX);
+    this.playNoise(0.08, 0.18, 2200, 'bandpass', 0, panX);
+    this.playCharacterVoice(defenderChar, 'guard', panX, defenderSlot);
+  }
+
+  playClash(panX = 0) {
+    this.playTone(1160, 0.22, 'triangle', 0.22, 620, 0, panX);
+    this.playTone(760, 0.19, 'square', 0.15, 390, 0, panX);
+    this.playNoise(0.15, 0.26, 2500, 'bandpass', 0, panX);
+  }
+
+  playWallSlam(victimChar = 'itachi', panX = 0, victimSlot = null) {
+    this.playNoise(0.24, 0.34, 340, 'lowpass', 0, panX);
+    this.playTone(98, 0.26, 'sine', 0.32, 26, 0, panX);
+    this.playCharacterVoice(victimChar, 'hurt', panX, victimSlot);
+  }
+
+  playCombo(hits, panX = 0) {
+    const base = Math.min(987, 460 + hits * 78);
+    this.playTone(base, 0.11, 'triangle', 0.12, base * 1.25, 0, panX);
   }
 
   playRoundStart() {
@@ -252,19 +420,19 @@ class SoundEngine {
     this.playNoise(0.16, 0.18, 1100, 'bandpass');
   }
 
-  playKO() {
-    this.duckBgm(0.10, 2200);
-    this.playNoise(0.42, 0.36, 420, 'lowpass');
-    this.playTone(185, 0.45, 'sawtooth', 0.26, 30);
-    this.playTone(95, 0.55, 'sine', 0.30, 24, 0.08);
+  playKO(loserChar = 'itachi', panX = 0, loserSlot = null) {
+    this.playNoise(0.44, 0.38, 420, 'lowpass', 0, panX);
+    this.playTone(188, 0.48, 'sawtooth', 0.28, 28, 0, panX);
+    this.playTone(95, 0.56, 'sine', 0.32, 22, 0.08, panX);
+    this.playCharacterVoice(loserChar, 'ko', panX, loserSlot);
   }
 
-  playVictory() {
-    this.duckBgm(0.14, 2400);
+  playVictory(winnerChar = 'naruto', panX = 0, winnerSlot = null) {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, i) => {
-      this.playTone(n, 0.30, 'triangle', 0.17, null, i * 0.11);
+      this.playTone(n, 0.30, 'triangle', 0.17, null, i * 0.11, panX);
     });
+    this.playCharacterVoice(winnerChar, 'victory', panX, winnerSlot);
   }
 
   playSwitch() {

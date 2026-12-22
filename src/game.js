@@ -1,4 +1,4 @@
-/** Shadow Fight 2.5D Three.js Arena Engine — Naruto vs Itachi at DATM Gate (Solo AI & 1v1 Wi-Fi). */
+/** Shadow Fight 2.5D Three.js Arena Engine — Physics-Driven Combat (Naruto vs Itachi at DATM Gate). */
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -10,8 +10,8 @@ const HEROES = {
     id: 'naruto',
     name: 'Naruto',
     file: './assets/char_naruto.glb',
-    moveSpeed: 4.15,
-    dashSpeed: 9.2,
+    moveSpeed: 4.35,
+    dashSpeed: 9.8,
     punchDmg: 10,
     uppercutDmg: 16,
     kickDmg: 14,
@@ -26,8 +26,8 @@ const HEROES = {
     id: 'itachi',
     name: 'Itachi',
     file: './assets/char_itachi.glb',
-    moveSpeed: 3.95,
-    dashSpeed: 8.8,
+    moveSpeed: 4.10,
+    dashSpeed: 9.3,
     punchDmg: 11,
     uppercutDmg: 17,
     kickDmg: 15,
@@ -41,12 +41,12 @@ const HEROES = {
 };
 
 const MOVES = {
-  punch: { total: 0.38, hitStart: 0.10, hitEnd: 0.22, range: 1.50, chip: 2, superGain: 13, hitStun: 0.22, knock: 1.4, lunge: 0.9, highOnly: true, clip: 'Punch' },
-  uppercut: { total: 0.50, hitStart: 0.14, hitEnd: 0.30, range: 1.46, chip: 3, superGain: 16, hitStun: 0.34, knock: 1.8, popY: 3.9, lunge: 1.2, highOnly: false, clip: 'Uppercut' },
-  kick: { total: 0.52, hitStart: 0.14, hitEnd: 0.32, range: 1.76, chip: 3, superGain: 16, hitStun: 0.28, knock: 2.3, lunge: 1.1, highOnly: false, clip: 'Kick' },
-  lowkick: { total: 0.48, hitStart: 0.12, hitEnd: 0.28, range: 1.72, chip: 2, superGain: 14, hitStun: 0.26, knock: 1.9, lunge: 1.0, lowOnly: true, clip: 'LowKick' },
-  jumpkick: { total: 0.50, hitStart: 0.08, hitEnd: 0.38, range: 1.78, chip: 4, superGain: 17, hitStun: 0.32, knock: 2.8, lunge: 2.2, highOnly: false, clip: 'JumpKick' },
-  special: { total: 0.76, hitStart: 0.20, hitEnd: 0.48, range: 2.35, chip: 11, superCost: 50, hitStun: 0.48, knock: 4.5, popY: 2.1, lunge: 6.2, highOnly: false, clip: 'Special' },
+  punch: { total: 0.37, hitStart: 0.09, hitEnd: 0.22, range: 1.52, chip: 2, superGain: 13, hitStun: 0.24, knock: 1.75, lunge: 1.25, highOnly: true, hitY: 1.38, clip: 'Punch' },
+  uppercut: { total: 0.50, hitStart: 0.13, hitEnd: 0.30, range: 1.48, chip: 3, superGain: 16, hitStun: 0.42, knock: 2.35, popY: 5.5, lunge: 1.6, highOnly: false, hitY: 1.32, clip: 'Uppercut' },
+  kick: { total: 0.52, hitStart: 0.14, hitEnd: 0.32, range: 1.78, chip: 3, superGain: 16, hitStun: 0.30, knock: 2.95, lunge: 1.4, highOnly: false, hitY: 1.15, clip: 'Kick' },
+  lowkick: { total: 0.48, hitStart: 0.12, hitEnd: 0.28, range: 1.74, chip: 2, superGain: 14, hitStun: 0.28, knock: 2.25, lunge: 1.2, lowOnly: true, hitY: 0.38, clip: 'LowKick' },
+  jumpkick: { total: 0.50, hitStart: 0.07, hitEnd: 0.40, range: 1.82, chip: 4, superGain: 17, hitStun: 0.36, knock: 3.45, popY: 2.0, lunge: 2.8, highOnly: false, hitY: 1.05, clip: 'JumpKick' },
+  special: { total: 0.76, hitStart: 0.19, hitEnd: 0.48, range: 2.40, chip: 11, superCost: 50, hitStun: 0.54, knock: 5.6, popY: 3.8, lunge: 7.4, highOnly: false, hitY: 1.22, clip: 'Special' },
 };
 
 const ARENA = {
@@ -78,7 +78,7 @@ export class ShadowDuelGame {
     this.fighters = [null, null];
     this.particles = [];
     this.rings = [];
-    this.stageProps = { coneL: null, coneR: null, tiltL: 0, tiltR: 0 };
+    this.stageProps = { coneL: null, coneR: null, angleL: 0, velL: 0, angleR: 0, velR: 0 };
 
     this.round = 1;
     this.p1Wins = 0;
@@ -341,13 +341,19 @@ export class ShadowDuelGame {
       onGround: true,
       crouch: false,
       blocking: false,
-      state: 'idle', // idle | dash | punch | uppercut | kick | lowkick | jumpkick | special | hit | ko | victory
+      state: 'idle',
       stateTime: 0,
       attackType: null,
       attackDidHit: false,
       attackSeq: 0,
       hitStun: 0,
       dashTimer: 0,
+      bounceLeft: 1,
+      wallBounced: false,
+      squashY: 1.0,
+      squashVel: 0.0,
+      leanZ: 0.0,
+      dustAcc: 0.0,
       comboCount: 0,
       comboResetTimer: 0,
       curClip: null,
@@ -374,37 +380,30 @@ export class ShadowDuelGame {
     const [f1, f2] = this.fighters;
     if (!f1 || !f2) return;
 
-    f1.pos.set(ARENA.p1SpawnX, 0, ARENA.laneZ);
-    f1.vel.set(0, 0, 0);
-    f1.yaw = Math.PI * 0.44;
-    f1.hp = f1.maxHp;
-    f1.crouch = false;
-    f1.blocking = false;
-    f1.state = 'idle';
-    f1.stateTime = 0;
-    f1.attackType = null;
-    f1.attackDidHit = false;
-    f1.hitStun = 0;
-    f1.comboCount = 0;
-
-    f2.pos.set(ARENA.p2SpawnX, 0, ARENA.laneZ);
-    f2.vel.set(0, 0, 0);
-    f2.yaw = -Math.PI * 0.44;
-    f2.hp = f2.maxHp;
-    f2.crouch = false;
-    f2.blocking = false;
-    f2.state = 'idle';
-    f2.stateTime = 0;
-    f2.attackType = null;
-    f2.attackDidHit = false;
-    f2.hitStun = 0;
-    f2.comboCount = 0;
-
     for (const f of this.fighters) {
+      f.pos.set(f.slot === 1 ? ARENA.p1SpawnX : ARENA.p2SpawnX, 0, ARENA.laneZ);
+      f.vel.set(0, 0, 0);
+      f.yaw = f.slot === 1 ? Math.PI * 0.44 : -Math.PI * 0.44;
+      f.hp = f.maxHp;
+      f.crouch = false;
+      f.blocking = false;
+      f.state = 'idle';
+      f.stateTime = 0;
+      f.attackType = null;
+      f.attackDidHit = false;
+      f.hitStun = 0;
+      f.bounceLeft = 1;
+      f.wallBounced = false;
+      f.squashY = 1.0;
+      f.squashVel = 0.0;
+      f.leanZ = 0.0;
+      f.comboCount = 0;
       f.model.root.position.copy(f.pos);
-      f.model.root.rotation.y = f.yaw;
+      f.model.root.rotation.set(0, f.yaw, 0);
+      f.model.root.scale.set(1, 1, 1);
       this._playClip(f, 'FightIdle', 0.05);
     }
+
     this.koSlowTimer = 0;
     this.hitstop = 0;
     this.seenHitSeqs.clear();
@@ -478,7 +477,7 @@ export class ShadowDuelGame {
     if (fighter.curClip === name && !isOneShot) return;
 
     const prev = fighter.curClip ? acts[fighter.curClip] : null;
-    const speed = name === 'Walk' || name === 'Run' ? 1.2 : name === 'Dash' ? 1.35 : 1.0;
+    const speed = name === 'Walk' || name === 'Run' ? 1.25 : name === 'Dash' ? 1.4 : 1.0;
     next.reset().setEffectiveTimeScale(speed).setEffectiveWeight(1.0).play();
     if (prev && prev !== next) {
       prev.crossFadeTo(next, fade, true);
@@ -541,15 +540,21 @@ export class ShadowDuelGame {
         state: msg.st || 'idle',
         attackType: msg.st && MOVES[msg.st] ? msg.st : null,
         clip: msg.anim || 'FightIdle',
+        leanZ: Number(msg.lz || 0),
+        squashY: Number(msg.sy || 1),
       };
       if (rf.curClip !== rf.netTarget.clip) {
         this._playClip(rf, rf.netTarget.clip, 0.08);
       }
       if (msg.atkSeq && msg.atkSeq !== rf.lastRemoteAtkSeq) {
         rf.lastRemoteAtkSeq = msg.atkSeq;
-        if (msg.atkKind === 'special') sound.playSpecialCast();
-        else if (msg.atkKind === 'dash') sound.playDash();
-        else if (msg.atkKind) sound.playWhoosh(msg.atkKind === 'kick' || msg.atkKind === 'jumpkick');
+        if (msg.atkKind === 'special') sound.playSpecialCast(rf.charId, rf.pos.x, rf.slot);
+        else if (msg.atkKind === 'dash') sound.playDash(rf.charId, rf.pos.x, rf.slot);
+        else if (msg.atkKind === 'jump') sound.playJump(rf.charId, rf.pos.x, rf.slot);
+        else if (msg.atkKind) {
+          const heavy = msg.atkKind === 'kick' || msg.atkKind === 'jumpkick' || msg.atkKind === 'uppercut';
+          sound.playWhoosh(rf.charId, rf.pos.x, heavy, rf.slot);
+        }
       }
     });
 
@@ -562,12 +567,12 @@ export class ShadowDuelGame {
 
       const attacker = this.fighters[msg.fromSlot - 1];
 
-      // Simultaneous Shadow Fight CLASH check!
       if (attacker && me.attackType && MOVES[me.attackType] && !me.attackDidHit) {
         me.attackDidHit = true;
-        me.vel.x = Math.sign(me.pos.x - attacker.pos.x || 1) * 3.8;
-        this._spawnSparks(new THREE.Vector3((me.pos.x + attacker.pos.x) * 0.5, 1.25, ARENA.laneZ), 0xfef08a, 22);
-        sound.playClash();
+        me.vel.x = Math.sign(me.pos.x - attacker.pos.x || 1) * 4.2;
+        const mx = (me.pos.x + attacker.pos.x) * 0.5;
+        this._spawnSparks(new THREE.Vector3(mx, 1.25, ARENA.laneZ), 0xfef08a, 24);
+        sound.playClash(mx);
         this.showBanner('CLASH!', 0.7);
         this.net.send({
           type: 'damage_ack',
@@ -617,10 +622,11 @@ export class ShadowDuelGame {
         victim.superMeter = msg.newSuper;
         if (attacker) {
           attacker.superMeter = msg.attackerSuper;
-          attacker.vel.x = Math.sign(attacker.pos.x - victim.pos.x || -1) * 3.8;
+          attacker.vel.x = Math.sign(attacker.pos.x - victim.pos.x || -1) * 4.2;
         }
-        this._spawnSparks(new THREE.Vector3((victim.pos.x + (attacker?.pos.x || 0)) * 0.5, 1.25, ARENA.laneZ), 0xfef08a, 22);
-        sound.playClash();
+        const mx = (victim.pos.x + (attacker?.pos.x || 0)) * 0.5;
+        this._spawnSparks(new THREE.Vector3(mx, 1.25, ARENA.laneZ), 0xfef08a, 24);
+        sound.playClash(mx);
         this.showBanner('CLASH!', 0.7);
         return;
       }
@@ -631,37 +637,42 @@ export class ShadowDuelGame {
         attacker.superMeter = Math.min(100, msg.attackerSuper ?? attacker.superMeter);
         attacker.comboCount = msg.blocked ? 0 : attacker.comboCount + 1;
         attacker.comboResetTimer = 1.4;
-        if (!msg.blocked && attacker.comboCount >= 2) sound.playCombo(attacker.comboCount);
+        if (!msg.blocked && attacker.comboCount >= 2) sound.playCombo(attacker.comboCount, attacker.pos.x);
       }
 
-      const impact = new THREE.Vector3(victim.pos.x, 1.2, ARENA.laneZ);
+      const specY = MOVES[msg.attackType]?.hitY || 1.22;
+      const impact = new THREE.Vector3(victim.pos.x, victim.pos.y + (victim.crouch ? 0.65 : specY), ARENA.laneZ);
       const colHex = msg.blocked ? 0x38bdf8 : msg.attackType === 'special' ? attacker?.cfg.auraColor || 0xf59e0b : 0xfde047;
-      this._spawnSparks(impact, colHex, msg.blocked ? 10 : 20);
-      if (msg.blocked) sound.playBlock();
-      else if (msg.attackType === 'special') sound.playSpecialHit();
-      else if (msg.attackType === 'uppercut') sound.playUppercutHit();
-      else if (msg.attackType === 'kick' || msg.attackType === 'lowkick' || msg.attackType === 'jumpkick') sound.playKickHit();
-      else sound.playPunchHit();
+      this._spawnSparks(impact, colHex, msg.blocked ? 10 : 22);
+
+      if (msg.blocked) sound.playBlock(victim.charId, victim.pos.x, victim.slot);
+      else if (msg.attackType === 'special') sound.playSpecialHit(victim.charId, victim.pos.x, victim.slot);
+      else if (msg.attackType === 'uppercut') sound.playUppercutHit(victim.charId, victim.pos.x, victim.slot);
+      else if (msg.attackType === 'kick' || msg.attackType === 'lowkick' || msg.attackType === 'jumpkick') {
+        sound.playKickHit(victim.charId, victim.pos.x, victim.slot);
+      } else sound.playPunchHit(victim.charId, victim.pos.x, victim.slot);
 
       if (msg.wallSlam) {
-        this.showToast('WALL SLAM!', 1.2);
-        sound.playWallSlam();
+        this.showToast('WALL SLAM! +5', 1.1);
+        sound.playWallSlam(victim.charId, victim.pos.x, victim.slot);
+        if (victim.pos.x < 0) this.stageProps.velL = -7.5;
+        else this.stageProps.velR = 7.5;
       }
 
-      this.hitstop = msg.attackType === 'special' ? 0.08 : 0.04;
-      this.shakeAmt = msg.attackType === 'special' ? 0.24 : 0.09;
+      this.hitstop = msg.attackType === 'special' ? 0.085 : 0.045;
+      this.shakeAmt = msg.attackType === 'special' ? 0.25 : 0.10;
 
       if (msg.ko) {
         victim.state = 'ko';
-        this.koSlowTimer = 0.88;
+        this.koSlowTimer = 0.90;
         this._playClip(victim, 'KO', 0.06);
-        sound.playKO();
+        sound.playKO(victim.charId, victim.pos.x, victim.slot);
         if (this.mySlot === 1) {
           this._triggerRoundKO(msg.attackerSlot);
         }
       } else if (!msg.blocked) {
         victim.state = 'hit';
-        victim.hitStun = 0.26;
+        victim.hitStun = 0.28;
         this._playClip(victim, 'Hit', 0.05);
       }
     });
@@ -695,20 +706,22 @@ export class ShadowDuelGame {
   }
 
   // -------------------------------------------------------------------------
-  // Combat Logic (Shadow Fight Moveset, Clashes, Ducking, Wall Slam)
+  // Physics-Driven Combat Mechanics
   // -------------------------------------------------------------------------
   _startDash(fighter, dirX) {
     if (fighter.state !== 'idle' || !fighter.onGround || dirX === 0) return;
     fighter.state = 'dash';
     fighter.stateTime = 0;
-    fighter.dashTimer = 0.22;
+    fighter.dashTimer = 0.24;
     fighter.blocking = false;
     fighter.crouch = false;
-    fighter.vel.x = dirX * fighter.cfg.dashSpeed;
+    fighter.vel.x = dirX * fighter.cfg.dashSpeed * 1.12;
+    fighter.squashY = 0.92;
+    fighter.leanZ = -dirX * 0.14;
     fighter.attackSeq = ++this.attackSeq;
-    sound.playDash();
+    sound.playDash(fighter.charId, fighter.pos.x, fighter.slot);
     this._playClip(fighter, 'Dash', 0.05);
-    this._spawnSparks(new THREE.Vector3(fighter.pos.x, 0.15, ARENA.laneZ), 0xe2e8f0, 8);
+    this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.06, ARENA.laneZ), -dirX, 8);
     if (this.mode === 'wifi' && fighter.slot === this.mySlot) {
       this._sendMyNetState(true, 'dash');
     }
@@ -729,10 +742,13 @@ export class ShadowDuelGame {
 
     if (kind === 'special') {
       fighter.superMeter -= spec.superCost;
-      sound.playSpecialCast();
-      this._spawnSparks(new THREE.Vector3(fighter.pos.x, 1.1, ARENA.laneZ), fighter.cfg.auraColor, 18);
+      fighter.squashY = 1.07;
+      sound.playSpecialCast(fighter.charId, fighter.pos.x, fighter.slot);
+      this._spawnSparks(new THREE.Vector3(fighter.pos.x, 1.1, ARENA.laneZ), fighter.cfg.auraColor, 20);
+      this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.06, ARENA.laneZ), -(fighter.yaw >= 0 ? 1 : -1), 10);
     } else {
-      sound.playWhoosh(kind === 'kick' || kind === 'jumpkick' || kind === 'uppercut');
+      const heavy = kind === 'kick' || kind === 'jumpkick' || kind === 'uppercut';
+      sound.playWhoosh(fighter.charId, fighter.pos.x, heavy, fighter.slot);
     }
 
     fighter.state = kind;
@@ -760,47 +776,61 @@ export class ShadowDuelGame {
     return c.specialDmg;
   }
 
+  _triggerWallSlam(victim, knockSign) {
+    if (victim.wallBounced) return false;
+    victim.wallBounced = true;
+    victim.hp = Math.max(0, victim.hp - 5);
+    victim.vel.x = -knockSign * Math.max(2.6, Math.abs(victim.vel.x) * 0.62);
+    victim.vel.y = Math.max(victim.vel.y, 2.3);
+    victim.onGround = false;
+    if (victim.pos.x < 0) this.stageProps.velL = -8.5;
+    else this.stageProps.velR = 8.5;
+    sound.playWallSlam(victim.charId, victim.pos.x, victim.slot);
+    this._spawnSparks(new THREE.Vector3(victim.pos.x, Math.max(0.8, victim.pos.y + 0.7), ARENA.laneZ), 0xf97316, 16);
+    this.showToast('WALL SLAM! +5', 1.1);
+    return true;
+  }
+
   _applyDamageLocal(victim, attacker, kind, dmg, chip, knock, popY, hitStun) {
-    // Shadow Fight style: explicit Block button OR walking backward while upright blocks mid/high strikes (LowKick sweeps beat upright block!)
     const isBlocked = victim.blocking && victim.state === 'idle' && victim.onGround && !(kind === 'lowkick' && !victim.crouch);
     const actualDmg = isBlocked ? chip : dmg;
     victim.hp = Math.max(0, victim.hp - actualDmg);
     victim.superMeter = Math.min(100, victim.superMeter + (isBlocked ? 10 : 8));
+    victim.wallBounced = false;
+    victim.bounceLeft = 1;
 
     const knockSign = attacker ? Math.sign(victim.pos.x - attacker.pos.x) || 1 : 1;
     const kScale = isBlocked ? 0.45 : 1.0;
     victim.vel.x = knockSign * knock * kScale;
+    victim.leanZ = -knockSign * (isBlocked ? 0.08 : 0.24);
+    victim.squashY = isBlocked ? 0.94 : 0.89;
+
     if (!isBlocked && popY > 0) {
       victim.vel.y = Math.max(victim.vel.y, popY);
       victim.onGround = false;
     }
 
-    // Check Interactive Arena Wall Slam against DATM boundary cones!
     let wallSlam = false;
-    if (!isBlocked && (victim.pos.x + victim.vel.x * 0.16 <= ARENA.minX + 0.15 || victim.pos.x + victim.vel.x * 0.16 >= ARENA.maxX - 0.15)) {
-      wallSlam = true;
-      victim.hp = Math.max(0, victim.hp - 5);
-      victim.vel.x = -knockSign * 2.4;
-      if (victim.pos.x < 0) this.stageProps.tiltL = -0.55;
-      else this.stageProps.tiltR = 0.55;
-      sound.playWallSlam();
-      this._spawnSparks(new THREE.Vector3(victim.pos.x, 0.85, ARENA.laneZ), 0xf97316, 14);
-      this.showToast('WALL SLAM! +5', 1.1);
+    if (!isBlocked && (victim.pos.x <= ARENA.minX + 0.16 || victim.pos.x >= ARENA.maxX - 0.16)) {
+      wallSlam = this._triggerWallSlam(victim, knockSign);
     }
 
+    const specY = MOVES[kind]?.hitY || 1.2;
     const impactColor = isBlocked ? 0x38bdf8 : kind === 'special' ? attacker?.cfg.auraColor || 0xf59e0b : 0xfde047;
-    this._spawnSparks(new THREE.Vector3(victim.pos.x, victim.crouch ? 0.72 : 1.22, ARENA.laneZ), impactColor, isBlocked ? 10 : 20);
+    this._spawnSparks(new THREE.Vector3(victim.pos.x, victim.pos.y + (victim.crouch ? 0.65 : specY), ARENA.laneZ), impactColor, isBlocked ? 10 : 22);
 
     if (victim.hp <= 0) {
       victim.state = 'ko';
       victim.hitStun = 99;
-      this.koSlowTimer = 0.88;
+      victim.vel.y = Math.max(victim.vel.y, 2.8);
+      victim.onGround = false;
+      this.koSlowTimer = 0.90;
       this._playClip(victim, 'KO', 0.06);
-      sound.playKO();
+      sound.playKO(victim.charId, victim.pos.x, victim.slot);
       this.hitstop = 0.11;
-      this.shakeAmt = 0.28;
+      this.shakeAmt = 0.30;
     } else if (isBlocked) {
-      sound.playBlock();
+      sound.playBlock(victim.charId, victim.pos.x, victim.slot);
       this.hitstop = 0.03;
       this.shakeAmt = 0.04;
     } else {
@@ -808,12 +838,13 @@ export class ShadowDuelGame {
       victim.stateTime = 0;
       victim.hitStun = hitStun;
       this._playClip(victim, 'Hit', 0.05);
-      if (kind === 'special') sound.playSpecialHit();
-      else if (kind === 'uppercut') sound.playUppercutHit();
-      else if (kind === 'kick' || kind === 'lowkick' || kind === 'jumpkick') sound.playKickHit();
-      else sound.playPunchHit();
+      if (kind === 'special') sound.playSpecialHit(victim.charId, victim.pos.x, victim.slot);
+      else if (kind === 'uppercut') sound.playUppercutHit(victim.charId, victim.pos.x, victim.slot);
+      else if (kind === 'kick' || kind === 'lowkick' || kind === 'jumpkick') {
+        sound.playKickHit(victim.charId, victim.pos.x, victim.slot);
+      } else sound.playPunchHit(victim.charId, victim.pos.x, victim.slot);
       this.hitstop = kind === 'special' ? 0.085 : 0.045;
-      this.shakeAmt = kind === 'special' ? 0.24 : 0.10;
+      this.shakeAmt = kind === 'special' ? 0.25 : 0.10;
     }
 
     return { blocked: isBlocked, wallSlam };
@@ -828,15 +859,12 @@ export class ShadowDuelGame {
     const dx = defender.pos.x - attacker.pos.x;
     const dist = Math.abs(dx);
     const dy = Math.abs(defender.pos.y - attacker.pos.y);
-    if (dist > maxRange || dy > 1.25) return;
+    if (dist > maxRange || dy > 1.35) return;
 
-    // Facing check along X
     const facingSign = attacker.yaw >= 0 ? 1 : -1;
-    if (dx * facingSign < -0.15) return;
+    if (dx * facingSign < -0.18) return;
 
-    // High Punch whiffs cleanly if opponent crouches low!
     if (spec.highOnly && defender.crouch && defender.onGround) return;
-    // Low Sweep misses airborne jumping opponent!
     if (spec.lowOnly && defender.pos.y > 0.35) return;
 
     attacker.attackDidHit = true;
@@ -857,15 +885,15 @@ export class ShadowDuelGame {
       return;
     }
 
-    // Simultaneous Clash in Solo!
     if (defender.attackType && MOVES[defender.attackType] && !defender.attackDidHit && defender.stateTime >= MOVES[defender.attackType].hitStart * 0.6) {
       defender.attackDidHit = true;
-      attacker.vel.x = -facingSign * 3.8;
-      defender.vel.x = facingSign * 3.8;
+      attacker.vel.x = -facingSign * 4.2;
+      defender.vel.x = facingSign * 4.2;
       attacker.superMeter = Math.min(100, attacker.superMeter + 8);
       defender.superMeter = Math.min(100, defender.superMeter + 8);
-      this._spawnSparks(new THREE.Vector3((attacker.pos.x + defender.pos.x) * 0.5, 1.25, ARENA.laneZ), 0xfef08a, 24);
-      sound.playClash();
+      const mx = (attacker.pos.x + defender.pos.x) * 0.5;
+      this._spawnSparks(new THREE.Vector3(mx, 1.25, ARENA.laneZ), 0xfef08a, 24);
+      sound.playClash(mx);
       this.showBanner('CLASH!', 0.7);
       return;
     }
@@ -875,7 +903,7 @@ export class ShadowDuelGame {
     if (!res.blocked) {
       attacker.comboCount += 1;
       attacker.comboResetTimer = 1.4;
-      if (attacker.comboCount >= 2) sound.playCombo(attacker.comboCount);
+      if (attacker.comboCount >= 2) sound.playCombo(attacker.comboCount, attacker.pos.x);
     } else {
       attacker.comboCount = 0;
     }
@@ -888,7 +916,7 @@ export class ShadowDuelGame {
   _triggerRoundKO(winnerSlot, reason = 'K.O.!') {
     if (this.roundPhase !== 'fight') return;
     this.roundPhase = 'ko_wait';
-    this.phaseTimer = 2.5;
+    this.phaseTimer = 2.6;
     if (winnerSlot === 1) this.p1Wins += 1;
     else this.p2Wins += 1;
 
@@ -924,8 +952,8 @@ export class ShadowDuelGame {
   _finishMatch(winnerSlot) {
     this.roundPhase = 'match_over';
     this.gameState = 'ended';
-    sound.playVictory();
     const winner = this.fighters[winnerSlot - 1];
+    sound.playVictory(winner?.charId || 'naruto', winner?.pos.x || 0, winner?.slot);
     const wName = winner ? winner.cfg.name.toUpperCase() : `PLAYER ${winnerSlot}`;
     if (this.ui.endBadge) this.ui.endBadge.textContent = `MATCH COMPLETE · ${this.p1Wins} - ${this.p2Wins}`;
     if (this.ui.endTitle) this.ui.endTitle.textContent = `P${winnerSlot} · ${wName} WINS!`;
@@ -943,7 +971,7 @@ export class ShadowDuelGame {
   }
 
   // -------------------------------------------------------------------------
-  // Tactical Shadow Fight AI (Easy / Medium / Shadow Kage)
+  // Tactical Shadow Fight AI
   // -------------------------------------------------------------------------
   _getAiInput(dt, ai, player) {
     this._aiDecisionTimer -= dt;
@@ -979,7 +1007,7 @@ export class ShadowDuelGame {
       if (playerAtk === 'punch' && Math.random() < 0.45) {
         this._aiIntent.crouch = true;
         out.crouch = true;
-        if (Math.random() < 0.55) out.kick = true; // Duck + Low Sweep counter!
+        if (Math.random() < 0.55) out.kick = true;
       } else {
         this._aiIntent.blocking = true;
         out.blocking = true;
@@ -997,7 +1025,7 @@ export class ShadowDuelGame {
         out.jump = true;
       }
     } else if (!ai.onGround && dist < 2.0 && Math.random() < 0.65) {
-      out.kick = true; // Jump Kick!
+      out.kick = true;
     } else if (dist <= 2.1 && ai.superMeter >= 50 && Math.random() < diffCfg.aggro * 0.55) {
       out.special = true;
     } else if (dist <= 1.7 && Math.random() < diffCfg.aggro) {
@@ -1006,10 +1034,10 @@ export class ShadowDuelGame {
       else if (r < 0.58) out.kick = true;
       else if (r < 0.80) {
         out.crouch = true;
-        out.kick = true; // Low Sweep!
+        out.kick = true;
       } else {
         out.crouch = true;
-        out.punch = true; // Uppercut!
+        out.punch = true;
       }
       this._aiIntent.moveX = 0;
     } else {
@@ -1021,7 +1049,7 @@ export class ShadowDuelGame {
   }
 
   // -------------------------------------------------------------------------
-  // Fighter Simulation & Network Sync
+  // Weighty Physics Simulation (Acceleration, Hang-Time, Bounce, Lean, Recoil)
   // -------------------------------------------------------------------------
   _updateFighterLocal(fighter, foe, inp, dt) {
     if (fighter.comboResetTimer > 0) {
@@ -1029,14 +1057,13 @@ export class ShadowDuelGame {
       if (fighter.comboResetTimer <= 0) fighter.comboCount = 0;
     }
 
-    // 2.5D side-profile auto-facing toward opponent
     if ((fighter.state === 'idle' || fighter.state === 'dash') && foe) {
       const sign = foe.pos.x >= fighter.pos.x ? 1 : -1;
       const targetYaw = sign * Math.PI * 0.44;
       let diff = targetYaw - fighter.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      fighter.yaw += diff * Math.min(1, dt * 14);
+      fighter.yaw += diff * Math.min(1, dt * 15);
     }
 
     const canControl = this.roundPhase === 'fight' && fighter.state === 'idle';
@@ -1046,15 +1073,20 @@ export class ShadowDuelGame {
     fighter.crouch = canControl && Boolean(inp.crouch) && fighter.onGround && !inp.blocking;
     fighter.blocking = canControl && fighter.onGround && (Boolean(inp.blocking) || holdingAway);
 
-    // Trigger attacks & dashes
+    // Trigger jump, air kick, ground strikes, dash
     if (canControl) {
       if (inp.jump && fighter.onGround && !fighter.blocking) {
-        fighter.vel.y = 6.2;
-        fighter.vel.x = inp.moveX * fighter.cfg.moveSpeed * 1.1;
+        fighter.vel.y = 6.95;
+        fighter.vel.x = inp.moveX * fighter.cfg.moveSpeed * 1.15 + fighter.vel.x * 0.25;
         fighter.onGround = false;
         fighter.crouch = false;
+        fighter.squashY = 1.09;
         this._playClip(fighter, 'Jump', 0.06);
-        sound.playJump();
+        sound.playJump(fighter.charId, fighter.pos.x, fighter.slot);
+        this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.05, ARENA.laneZ), 0, 6);
+        if (this.mode === 'wifi' && fighter.slot === this.mySlot) {
+          this._sendMyNetState(true, 'jump');
+        }
       } else if (!fighter.onGround && inp.kick) {
         this._startAttack(fighter, 'jumpkick');
       } else if (fighter.onGround && !fighter.blocking) {
@@ -1065,17 +1097,24 @@ export class ShadowDuelGame {
       }
     }
 
-    // State timers & physics
+    // Horizontal motion with real traction / inertia / aerodynamic friction
     if (fighter.state === 'dash') {
       fighter.stateTime += dt;
       fighter.dashTimer -= dt;
+      fighter.vel.x *= Math.exp(-dt * 4.2);
+      fighter.dustAcc += dt;
+      if (fighter.dustAcc > 0.055) {
+        fighter.dustAcc = 0;
+        this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.05, ARENA.laneZ), -Math.sign(fighter.vel.x), 2);
+      }
       if (fighter.dashTimer <= 0) fighter.state = 'idle';
     } else if (MOVES[fighter.state]) {
       fighter.stateTime += dt;
       const spec = MOVES[fighter.state];
       if (fighter.onGround) {
-        if (fighter.stateTime < spec.hitStart * 1.2) {
-          fighter.vel.x = facingSign * spec.lunge;
+        if (fighter.stateTime < spec.hitStart * 1.15) {
+          const targetLunge = facingSign * spec.lunge;
+          fighter.vel.x += (targetLunge - fighter.vel.x) * Math.min(1, dt * 22);
         } else {
           fighter.vel.x *= Math.exp(-dt * 12);
         }
@@ -1087,31 +1126,78 @@ export class ShadowDuelGame {
       }
     } else if (fighter.state === 'hit') {
       fighter.hitStun -= dt;
-      fighter.vel.x *= Math.exp(-dt * 8);
-      if (fighter.hitStun <= 0) fighter.state = 'idle';
+      const drag = fighter.onGround ? 6.5 : 1.8;
+      fighter.vel.x *= Math.exp(-dt * drag);
+      if (fighter.onGround && Math.abs(fighter.vel.x) > 1.8) {
+        fighter.dustAcc += dt;
+        if (fighter.dustAcc > 0.06) {
+          fighter.dustAcc = 0;
+          this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.05, ARENA.laneZ), 0, 2);
+        }
+      }
+      if (fighter.hitStun <= 0 && fighter.onGround) fighter.state = 'idle';
     } else if (fighter.state === 'ko' || fighter.state === 'victory') {
-      fighter.vel.x *= Math.exp(-dt * 7);
-    } else if (canControl && fighter.onGround) {
-      if (fighter.blocking || fighter.crouch) {
-        fighter.vel.x *= Math.exp(-dt * 14);
+      fighter.vel.x *= Math.exp(-dt * (fighter.onGround ? 5.8 : 1.5));
+    } else if (canControl) {
+      if (fighter.onGround) {
+        const targetVx = (fighter.blocking || fighter.crouch || Math.abs(inp.moveX) < 0.08) ? 0 : inp.moveX * fighter.cfg.moveSpeed;
+        const rate = Math.abs(targetVx) > 0.1 ? 38 : 22;
+        if (targetVx * fighter.vel.x < -1.5) {
+          this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.05, ARENA.laneZ), -Math.sign(targetVx), 2);
+        }
+        fighter.vel.x += (targetVx - fighter.vel.x) * Math.min(1, dt * rate);
       } else {
-        fighter.vel.x = Math.abs(inp.moveX) > 0.08 ? inp.moveX * fighter.cfg.moveSpeed : 0;
+        // Gentle air steering preserving jump arc momentum
+        fighter.vel.x += (inp.moveX * fighter.cfg.moveSpeed * 0.9 - fighter.vel.x) * Math.min(1, dt * 4.5);
       }
     }
 
-    // Gravity & 2.5D X/Y integration locked on arena foreground lane Z
+    // Asymmetric Shadow Fight gravity (subtle apex hang + brisk fall)
+    const preVy = fighter.vel.y;
     if (!fighter.onGround) {
-      fighter.vel.y -= 17.5 * dt;
+      const grav = Math.abs(fighter.vel.y) < 1.45 ? 13.5 : 22.0;
+      fighter.vel.y -= grav * dt;
     }
+
     fighter.pos.x += fighter.vel.x * dt;
     fighter.pos.y += fighter.vel.y * dt;
-    fighter.pos.z = THREE.MathUtils.lerp(fighter.pos.z, ARENA.laneZ, Math.min(1, dt * 10));
+    fighter.pos.z = THREE.MathUtils.lerp(fighter.pos.z, ARENA.laneZ, Math.min(1, dt * 12));
 
+    // Mid-flight live wall ricochet on hard knockback
+    if ((fighter.state === 'hit' || fighter.state === 'ko') && !fighter.wallBounced && Math.abs(fighter.vel.x) > 2.2) {
+      if (fighter.pos.x <= ARENA.minX + 0.08 || fighter.pos.x >= ARENA.maxX - 0.08) {
+        this._triggerWallSlam(fighter, Math.sign(fighter.pos.x));
+      }
+    }
+
+    // Ground landing & air juggle bounce
     if (fighter.pos.y <= 0) {
-      fighter.pos.y = 0;
-      fighter.vel.y = 0;
-      fighter.onGround = true;
-      if (fighter.state === 'jumpkick') {
+      if (!fighter.onGround && preVy < -2.2) {
+        if ((fighter.state === 'hit' || fighter.state === 'ko') && fighter.bounceLeft > 0 && -preVy > 3.7) {
+          fighter.bounceLeft = 0;
+          fighter.pos.y = 0.02;
+          fighter.vel.y = Math.min(3.4, -preVy * 0.35);
+          fighter.vel.x *= 0.72;
+          fighter.onGround = false;
+          fighter.squashY = 0.85;
+          sound.playBounce(fighter.pos.x, -preVy);
+          this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.06, ARENA.laneZ), 0, 9);
+        } else {
+          fighter.pos.y = 0;
+          fighter.vel.y = 0;
+          fighter.onGround = true;
+          fighter.bounceLeft = 1;
+          fighter.squashY = Math.max(0.86, 1.0 - (-preVy * 0.015));
+          sound.playLand(fighter.pos.x, -preVy);
+          this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.05, ARENA.laneZ), 0, 5);
+        }
+      } else {
+        fighter.pos.y = 0;
+        fighter.vel.y = 0;
+        fighter.onGround = true;
+        fighter.bounceLeft = 1;
+      }
+      if (fighter.onGround && fighter.state === 'jumpkick') {
         fighter.state = 'idle';
         fighter.attackType = null;
       }
@@ -1119,7 +1205,18 @@ export class ShadowDuelGame {
 
     fighter.pos.x = THREE.MathUtils.clamp(fighter.pos.x, ARENA.minX, ARENA.maxX);
 
-    // Choose locomotion animation clip
+    // Damped spring squash & stretch + dynamic forward/recoil tilt
+    const sqForce = (1.0 - fighter.squashY) * 210 - fighter.squashVel * 16;
+    fighter.squashVel += sqForce * dt;
+    fighter.squashY = THREE.MathUtils.clamp(fighter.squashY + fighter.squashVel * dt, 0.82, 1.15);
+    const invXZ = 1.0 / Math.sqrt(fighter.squashY);
+
+    let targetLean = 0;
+    if (fighter.state === 'dash') targetLean = -Math.sign(fighter.vel.x) * 0.14;
+    else if (fighter.state === 'hit') targetLean = Math.sign(fighter.vel.x) * 0.18;
+    else if (fighter.state === 'idle' && Math.abs(fighter.vel.x) > 1.2) targetLean = -Math.sign(fighter.vel.x) * 0.05;
+    fighter.leanZ += (targetLean - fighter.leanZ) * Math.min(1, dt * 14);
+
     if (fighter.state === 'idle') {
       if (!fighter.onGround) {
         this._playClip(fighter, 'Jump', 0.07);
@@ -1130,14 +1227,15 @@ export class ShadowDuelGame {
       } else if (Math.abs(fighter.vel.x) > 0.35) {
         const fast = Math.abs(fighter.vel.x) > 3.2;
         this._playClip(fighter, fast ? 'Run' : 'Walk', 0.09);
-        sound.playFootstep(fast);
+        sound.playFootstep(fighter.charId, fighter.pos.x, fast, fighter.slot);
       } else {
         this._playClip(fighter, 'FightIdle', 0.10);
       }
     }
 
     fighter.model.root.position.copy(fighter.pos);
-    fighter.model.root.rotation.y = fighter.yaw;
+    fighter.model.root.rotation.set(0, fighter.yaw, fighter.leanZ);
+    fighter.model.root.scale.set(invXZ, fighter.squashY, invXZ);
   }
 
   _updateRemoteFighter(rf, dt) {
@@ -1157,20 +1255,25 @@ export class ShadowDuelGame {
       rf.crouch = t.crouch;
       rf.state = t.state;
       rf.attackType = t.attackType;
+      rf.leanZ = THREE.MathUtils.lerp(rf.leanZ, t.leanZ, blend);
+      rf.squashY = THREE.MathUtils.lerp(rf.squashY, t.squashY, blend);
     }
+    const invXZ = 1.0 / Math.sqrt(Math.max(0.8, rf.squashY));
     rf.model.root.position.copy(rf.pos);
-    rf.model.root.rotation.y = rf.yaw;
+    rf.model.root.rotation.set(0, rf.yaw, rf.leanZ);
+    rf.model.root.scale.set(invXZ, rf.squashY, invXZ);
   }
 
   _resolveBodySeparation() {
     const [f1, f2] = this.fighters;
     if (!f1 || !f2 || f1.state === 'ko' || f2.state === 'ko') return;
-    if (!f1.onGround || !f2.onGround) return; // Allow jumping cleanly over opponent!
+    if (Math.abs(f1.pos.y - f2.pos.y) > 0.72) return;
     const dx = f2.pos.x - f1.pos.x;
-    const minDist = 0.78;
+    const minDist = 0.80;
     if (Math.abs(dx) < minDist) {
       const sign = dx >= 0 ? 1 : -1;
-      const push = (minDist - Math.abs(dx)) * 0.5;
+      const overlap = minDist - Math.abs(dx);
+      const push = overlap * 0.5;
       f1.pos.x = THREE.MathUtils.clamp(f1.pos.x - sign * push, ARENA.minX, ARENA.maxX);
       f2.pos.x = THREE.MathUtils.clamp(f2.pos.x + sign * push, ARENA.minX, ARENA.maxX);
     }
@@ -1189,6 +1292,8 @@ export class ShadowDuelGame {
       sup: Math.round(me.superMeter),
       blk: me.blocking ? 1 : 0,
       cr: me.crouch ? 1 : 0,
+      lz: Number(me.leanZ.toFixed(3)),
+      sy: Number(me.squashY.toFixed(3)),
       st: me.state,
       anim: me.curClip || 'FightIdle',
       atkSeq: force ? me.attackSeq : 0,
@@ -1204,11 +1309,28 @@ export class ShadowDuelGame {
       mesh.position.copy(pos);
       this.scene.add(mesh);
       const ang = Math.random() * Math.PI * 2;
-      const spd = 2.0 + Math.random() * 4.5;
+      const spd = 2.0 + Math.random() * 4.8;
       this.particles.push({
         mesh,
-        vel: new THREE.Vector3(Math.cos(ang) * spd, 1.4 + Math.random() * 3.8, (Math.random() - 0.5) * 2.2),
-        life: 0.25 + Math.random() * 0.28,
+        vel: new THREE.Vector3(Math.cos(ang) * spd, 1.4 + Math.random() * 4.0, (Math.random() - 0.5) * 2.2),
+        life: 0.24 + Math.random() * 0.28,
+        grav: 10.5,
+      });
+    }
+  }
+
+  _spawnDust(pos, dirX = 0, count = 5) {
+    const geo = new THREE.SphereGeometry(0.06, 6, 5);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xd6d3d1, transparent: true, opacity: 0.65 });
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.copy(pos);
+      this.scene.add(mesh);
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(dirX * (0.8 + Math.random() * 2.0) + (Math.random() - 0.5) * 1.4, 0.4 + Math.random() * 1.2, (Math.random() - 0.5) * 0.8),
+        life: 0.22 + Math.random() * 0.18,
+        grav: 2.0,
       });
     }
   }
@@ -1222,18 +1344,25 @@ export class ShadowDuelGame {
         this.particles.splice(i, 1);
         continue;
       }
-      p.vel.y -= 9.8 * dt;
+      p.vel.y -= (p.grav ?? 9.8) * dt;
       p.mesh.position.addScaledVector(p.vel, dt);
       p.mesh.scale.setScalar(Math.max(0.1, p.life * 3.0));
     }
 
+    // Harmonic spring-damper physics on DATM arena boundary cones
+    const k = 75;
+    const damp = 6.5;
     if (this.stageProps.coneL) {
-      this.stageProps.tiltL *= Math.exp(-dt * 8);
-      this.stageProps.coneL.rotation.z = (this.stageProps.coneL.userData.baseRotZ || 0) + this.stageProps.tiltL;
+      const acc = -k * this.stageProps.angleL - damp * this.stageProps.velL;
+      this.stageProps.velL += acc * dt;
+      this.stageProps.angleL += this.stageProps.velL * dt;
+      this.stageProps.coneL.rotation.z = (this.stageProps.coneL.userData.baseRotZ || 0) + this.stageProps.angleL;
     }
     if (this.stageProps.coneR) {
-      this.stageProps.tiltR *= Math.exp(-dt * 8);
-      this.stageProps.coneR.rotation.z = (this.stageProps.coneR.userData.baseRotZ || 0) + this.stageProps.tiltR;
+      const acc = -k * this.stageProps.angleR - damp * this.stageProps.velR;
+      this.stageProps.velR += acc * dt;
+      this.stageProps.angleR += this.stageProps.velR * dt;
+      this.stageProps.coneR.rotation.z = (this.stageProps.coneR.userData.baseRotZ || 0) + this.stageProps.angleR;
     }
   }
 
@@ -1243,6 +1372,7 @@ export class ShadowDuelGame {
 
     const midX = (f1.pos.x + f2.pos.x) * 0.5;
     const dist = Math.abs(f2.pos.x - f1.pos.x);
+    const maxY = Math.max(f1.pos.y, f2.pos.y);
     const aspect = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
     const portraitPad = aspect < 1.0 ? (1.0 - aspect) * 4.4 : 0;
 
@@ -1253,23 +1383,22 @@ export class ShadowDuelGame {
       };
     }
 
-    // Shadow Fight 2.5D dynamic camera facing straight at the DATM Gate!
     let zoomZ = THREE.MathUtils.clamp(4.85 + dist * 0.65 + portraitPad, 5.1, 10.2);
     let targetX = midX * 0.90;
-    let targetY = 1.65 + dist * 0.06;
+    let targetY = 1.65 + dist * 0.06 + maxY * 0.35;
 
     if (this.koSlowTimer > 0) {
       const loser = f1.hp <= 0 ? f1 : f2.hp <= 0 ? f2 : null;
       if (loser) {
         targetX = THREE.MathUtils.lerp(targetX, loser.pos.x, 0.55);
         zoomZ -= 1.35;
-        targetY = 1.35;
+        targetY = 1.35 + loser.pos.y * 0.4;
       }
     }
 
     return {
       pos: new THREE.Vector3(targetX, targetY, ARENA.laneZ + zoomZ),
-      look: new THREE.Vector3(targetX, 1.25, -1.2),
+      look: new THREE.Vector3(targetX, 1.25 + maxY * 0.25, -1.2),
     };
   }
 
@@ -1283,7 +1412,7 @@ export class ShadowDuelGame {
 
   _updateCamera(dt) {
     const { pos, look } = this._getDesiredCamera();
-    const k = Math.min(1, dt * 7.5);
+    const k = Math.min(1, dt * 8.0);
     this.camPos.lerp(pos, k);
     this.camLook.lerp(look, k);
 

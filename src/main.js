@@ -47,9 +47,7 @@ const ui = {
   btnPause: document.getElementById('btn-pause'),
   btnResume: document.getElementById('btn-resume'),
   btnQuality: document.getElementById('btn-quality'),
-  btnBgm: document.getElementById('btn-bgm'),
-  btnHudBgm: document.getElementById('btn-hud-bgm'),
-  btnMenuBgm: document.getElementById('btn-menu-bgm'),
+  btnHudSfx: document.getElementById('btn-hud-sfx'),
   btnMenuSfx: document.getElementById('btn-menu-sfx'),
   btnSound: document.getElementById('btn-sound'),
   btnMenuStyle: document.getElementById('btn-menu-style'),
@@ -292,21 +290,13 @@ function syncStyleUi() {
 });
 
 function syncAudioUi() {
-  const bgmOn = sound.bgmEnabled;
   const sfxOn = sound.sfxEnabled;
-  const bgmText = `Music: ${bgmOn ? 'ON' : 'OFF'}`;
-  const sfxText = `Fight SFX: ${sfxOn ? 'ON' : 'OFF'}`;
+  const sfxText = `Auto Fight SFX: ${sfxOn ? 'ON' : 'OFF'}`;
 
-  if (ui.btnMenuBgm) {
-    ui.btnMenuBgm.textContent = bgmText;
-    ui.btnMenuBgm.classList.toggle('active', bgmOn);
+  if (ui.btnHudSfx) {
+    ui.btnHudSfx.textContent = `SFX: ${sfxOn ? 'ON' : 'OFF'}`;
+    ui.btnHudSfx.classList.toggle('active', sfxOn);
   }
-  if (ui.btnHudBgm) {
-    ui.btnHudBgm.textContent = bgmText;
-    ui.btnHudBgm.classList.toggle('active', bgmOn);
-  }
-  if (ui.btnBgm) ui.btnBgm.textContent = bgmText;
-
   if (ui.btnMenuSfx) {
     ui.btnMenuSfx.textContent = sfxText;
     ui.btnMenuSfx.classList.toggle('active', sfxOn);
@@ -318,29 +308,13 @@ sound.onChange(syncAudioUi);
 syncAudioUi();
 syncStyleUi();
 
-[ui.btnMenuBgm, ui.btnHudBgm, ui.btnBgm].forEach((btn) => {
-  btn?.addEventListener('click', () => {
-    const next = sound.toggleBgm();
-    sound.unlock();
-    game.showToast(`Background Music: ${next ? 'ON' : 'OFF'}`, 1.4);
-  });
-});
-
-[ui.btnMenuSfx, ui.btnSound].forEach((btn) => {
+[ui.btnMenuSfx, ui.btnHudSfx, ui.btnSound].forEach((btn) => {
   btn?.addEventListener('click', () => {
     const next = sound.toggleSfx();
     sound.unlock();
     if (next) sound.playSwitch();
+    game.showToast(`Auto Character SFX: ${next ? 'ON' : 'OFF'}`, 1.4);
   });
-});
-
-window.addEventListener('keydown', (e) => {
-  if (e.repeat || document.activeElement?.tagName === 'INPUT') return;
-  if (e.code === 'KeyM') {
-    const next = sound.toggleBgm();
-    sound.unlock();
-    game.showToast(`Background Music: ${next ? 'ON' : 'OFF'}`, 1.4);
-  }
 });
 
 // HUD, Pause, End buttons
