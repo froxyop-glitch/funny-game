@@ -248,8 +248,18 @@ function serializeRoom(room) {
   };
 }
 
+const HERO_LABELS = {
+  naruto: 'Naruto',
+  itachi: 'Itachi',
+  zyrethia: 'Zyrethia',
+};
+
+function normalizeHeroId(id, fallback = 'naruto') {
+  return Object.prototype.hasOwnProperty.call(HERO_LABELS, id) ? id : fallback;
+}
+
 function heroLabel(id) {
-  return id === 'itachi' ? 'Itachi' : 'Naruto';
+  return HERO_LABELS[id] || 'Naruto';
 }
 
 function publicRoomsSummary() {
@@ -341,7 +351,7 @@ function handleWsMessage(client, msg) {
   if (msg.type === 'create_room') {
     leaveCurrentRoom(client);
     const code = makeRoomCode();
-    const charId = msg.charId === 'itachi' ? 'itachi' : 'naruto';
+    const charId = normalizeHeroId(msg.charId, 'naruto');
     const name = String(msg.name || 'Player 1').slice(0, 20);
     const room = {
       code,
@@ -380,10 +390,7 @@ function handleWsMessage(client, msg) {
     }
     leaveCurrentRoom(client);
     const hostChar = room.players[1]?.charId || 'naruto';
-    let charId = msg.charId;
-    if (charId !== 'naruto' && charId !== 'itachi') {
-      charId = hostChar === 'naruto' ? 'itachi' : 'naruto';
-    }
+    const charId = normalizeHeroId(msg.charId, hostChar === 'naruto' ? 'itachi' : 'naruto');
     const name = String(msg.name || 'Player 2').slice(0, 20);
     room.players[2] = { client, charId, name, rematch: false };
     client.roomCode = code;
@@ -410,7 +417,7 @@ function handleWsMessage(client, msg) {
   if (msg.type === 'select_char') {
     const p = room.players[client.slot];
     if (!p) return;
-    p.charId = msg.charId === 'itachi' ? 'itachi' : 'naruto';
+    p.charId = normalizeHeroId(msg.charId, p.charId || 'naruto');
     const rs = serializeRoom(room);
     broadcastRoom(room, { type: 'room_state', roomState: rs });
     broadcastRoomListToLobby();
@@ -587,7 +594,7 @@ server.on('upgrade', (req, socket) => {
 });
 
 server.listen(port, '0.0.0.0', () => {
-  console.log('Shadow Arena 3D: Naruto vs Itachi (Wi-Fi 1v1) running on:');
+  console.log('Shadow Arena 3D: DATM Gate (Wi-Fi 1v1) running on:');
   console.log(`  PC:     http://localhost:${port}/`);
   for (const l of getLanUrls()) {
     console.log(`  Wi-Fi (${l.iface}): ${l.url}/`);

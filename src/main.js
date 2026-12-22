@@ -117,8 +117,24 @@ function showWifiError(msg) {
   }
 }
 
+const HERO_META = {
+  naruto: { full: 'Naruto Uzumaki', short: 'Naruto' },
+  itachi: { full: 'Itachi Uchiha', short: 'Itachi' },
+  zyrethia: { full: 'Zyrethia', short: 'Zyrethia' },
+};
+
 function heroName(id) {
-  return id === 'itachi' ? 'Itachi Uchiha' : 'Naruto Uzumaki';
+  return (HERO_META[id] || HERO_META.naruto).full;
+}
+
+function heroShort(id) {
+  return (HERO_META[id] || HERO_META.naruto).short;
+}
+
+function pickOpponentHero(p1Id) {
+  if (p1Id === 'naruto') return 'itachi';
+  if (p1Id === 'zyrethia') return 'itachi';
+  return 'naruto';
 }
 
 function renderOpenRooms(rooms) {
@@ -131,7 +147,7 @@ function renderOpenRooms(rooms) {
   for (const r of rooms) {
     const btn = document.createElement('button');
     btn.className = 'room-chip';
-    const hName = r.hostChar === 'itachi' ? 'Itachi' : 'Naruto';
+    const hName = heroShort(r.hostChar);
     btn.textContent = r.count >= 2 ? `Room ${r.code} (Full)` : `Join ${r.code} · ${hName} (${r.count}/2)`;
     btn.disabled = r.count >= 2;
     btn.addEventListener('click', () => {
@@ -184,7 +200,7 @@ document.querySelectorAll('.char-card').forEach((card) => {
   card.addEventListener('click', () => {
     document.querySelectorAll('.char-card').forEach((c) => c.classList.remove('active'));
     card.classList.add('active');
-    selectedChar = card.dataset.char === 'itachi' ? 'itachi' : 'naruto';
+    selectedChar = HERO_META[card.dataset.char] ? card.dataset.char : 'naruto';
     sound.playSwitch();
     if (net.roomCode) {
       net.selectChar(selectedChar);
@@ -204,7 +220,7 @@ document.querySelectorAll('.diff-btn').forEach((btn) => {
 
 // Start Solo Arena
 document.getElementById('btn-start-solo')?.addEventListener('click', () => {
-  const cpuChar = selectedChar === 'naruto' ? 'itachi' : 'naruto';
+  const cpuChar = pickOpponentHero(selectedChar);
   game.startMatch({ mode: 'solo', p1Char: selectedChar, p2Char: cpuChar, mySlot: 1, aiDifficulty: selectedDiff });
 });
 
@@ -327,7 +343,7 @@ ui.btnResume?.addEventListener('click', () => game.resume());
 ui.btnQuality?.addEventListener('click', () => game.toggleQuality());
 ui.btnRestart?.addEventListener('click', () => {
   const p1 = game.fighters[0]?.charId || selectedChar;
-  const p2 = game.fighters[1]?.charId || (p1 === 'naruto' ? 'itachi' : 'naruto');
+  const p2 = game.fighters[1]?.charId || pickOpponentHero(p1);
   game.startMatch({ mode: game.mode, p1Char: p1, p2Char: p2, mySlot: game.mySlot, aiDifficulty: selectedDiff });
 });
 ui.btnMainMenu?.addEventListener('click', () => {
@@ -341,7 +357,7 @@ ui.btnPlayAgain?.addEventListener('click', () => {
     ui.btnPlayAgain.textContent = 'Waiting for opponent…';
   } else {
     const p1 = game.fighters[0]?.charId || selectedChar;
-    const p2 = game.fighters[1]?.charId || (p1 === 'naruto' ? 'itachi' : 'naruto');
+    const p2 = game.fighters[1]?.charId || pickOpponentHero(p1);
     game.startMatch({ mode: 'solo', p1Char: p1, p2Char: p2, mySlot: 1, aiDifficulty: selectedDiff });
   }
 });

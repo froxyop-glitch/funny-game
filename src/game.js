@@ -1,4 +1,4 @@
-/** Shadow Fight 2.5D Three.js Arena Engine — Physics-Driven Combat (Naruto vs Itachi at DATM Gate). */
+/** Shadow Fight 2.5D Three.js Arena Engine — Physics-Driven Combat at DATM Gate. */
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -37,6 +37,22 @@ const HEROES = {
     kickRange: 1.84,
     auraColor: 0xe11d48,
     shadowGlow: 0x450516,
+  },
+  zyrethia: {
+    id: 'zyrethia',
+    name: 'Zyrethia',
+    file: './assets/char_zyrethia.glb',
+    moveSpeed: 4.28,
+    dashSpeed: 9.65,
+    punchDmg: 11,
+    uppercutDmg: 17,
+    kickDmg: 14,
+    lowKickDmg: 13,
+    jumpKickDmg: 16,
+    specialDmg: 31,
+    kickRange: 1.78,
+    auraColor: 0xa855f7,
+    shadowGlow: 0x3b0764,
   },
 };
 
@@ -158,6 +174,17 @@ export class ShadowDuelGame {
     this.rimLight = new THREE.DirectionalLight(0xc2e2ff, 0.55);
     this.rimLight.position.set(4, 6, -12);
     this.scene.add(this.rimLight);
+
+    // Lightweight procedural environment map so metallic PBR armor & blades reflect skylight cleanly
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x9dc4e5);
+    const envKey = new THREE.DirectionalLight(0xfff5e4, 3.0);
+    envKey.position.set(-4, 8, 6);
+    envScene.add(envKey);
+    envScene.add(new THREE.HemisphereLight(0xdbeafe, 0x3b2f28, 2.2));
+    this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+    pmrem.dispose();
   }
 
   _applyQuality() {
@@ -246,13 +273,16 @@ export class ShadowDuelGame {
     this.scene.add(arenaGltf.scene);
     this._addArenaFloorMarkers();
 
-    setProg(52, 'Loading Naruto Uzumaki rigged fighter…');
+    setProg(44, 'Loading Naruto Uzumaki rigged fighter…');
     this.glbBuffers.naruto = await (await fetch(HEROES.naruto.file)).arrayBuffer();
     await this._ensureSlotModel(1, 'naruto');
 
-    setProg(82, 'Loading Itachi Uchiha rigged fighter…');
+    setProg(68, 'Loading Itachi Uchiha rigged fighter…');
     this.glbBuffers.itachi = await (await fetch(HEROES.itachi.file)).arrayBuffer();
     await this._ensureSlotModel(2, 'itachi');
+
+    setProg(88, 'Loading Zyrethia (Onyx Ghostblade) rigged fighter…');
+    this.glbBuffers.zyrethia = await (await fetch(HEROES.zyrethia.file)).arrayBuffer();
 
     await this.setupMatchFighters('naruto', 'itachi');
     this.gameState = 'menu';
@@ -296,6 +326,9 @@ export class ShadowDuelGame {
         obj.castShadow = true;
         obj.receiveShadow = true;
         obj.frustumCulled = false;
+        if (obj.material?.isMeshStandardMaterial && charId === 'zyrethia') {
+          obj.material.envMapIntensity = 1.35;
+        }
         obj.userData.origMat = obj.material;
         obj.userData.shadowMat = shadowMat;
         if (this.shadowStyle === 'shadow') {
@@ -370,6 +403,8 @@ export class ShadowDuelGame {
     const m2 = await this._ensureSlotModel(2, p2CharId);
     m1.root.visible = true;
     m2.root.visible = true;
+    this.rings?.[0]?.material.color.setHex(HEROES[p1CharId]?.auraColor || 0xf59e0b);
+    this.rings?.[1]?.material.color.setHex(HEROES[p2CharId]?.auraColor || 0xe11d48);
 
     this.fighters[0] = this._makeFighterObj(1, p1CharId, m1);
     this.fighters[1] = this._makeFighterObj(2, p2CharId, m2);
