@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "description": "Shadow Arena DATM Gate audio manifest. External WAV/OGG overrides can be dropped into listed arrays; empty pools automatically use pre-rendered multi-variant Web Audio buffers.",
+  "events": {
+    "start": "./assets/sfx_start.mp3",
+    "win": "./assets/sfx_win.mp3"
+  },
+  "ambience": {
+    "courtyard": [],
+    "shadow": []
+  },
+  "surfaces": {
+    "concrete": [],
+    "wood": [],
+    "grass": [],
+    "gravel": []
+  },
+  "vocals": {
+    "effort": [],
+    "heavy": [],
+    "hurt": [],
+    "ko": [],
+    "guard": [],
+    "win": []
+  }
+}

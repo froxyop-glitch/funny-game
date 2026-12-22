@@ -1,15 +1,18 @@
-/** Shadow Fight 2.5D Three.js Arena Engine — Physics-Driven Combat at DATM Gate. */
+/** Shadow Fight 2.5D Three.js Arena Engine — Fixed 60 Hz Cannon-es Physics, Draco Env Kit, LODs & Spatial Audio. */
 
 import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { FightInputController } from './controls.js';
-import { sound } from './sound.js';
+import { sound, surfaceAtX } from './sound.js';
 
 const HEROES = {
   naruto: {
     id: 'naruto',
     name: 'Naruto',
     file: './assets/char_naruto.glb',
+    mass: 72,
     moveSpeed: 4.35,
     dashSpeed: 9.8,
     punchDmg: 10,
@@ -26,6 +29,7 @@ const HEROES = {
     id: 'itachi',
     name: 'Itachi',
     file: './assets/char_itachi.glb',
+    mass: 74,
     moveSpeed: 4.10,
     dashSpeed: 9.3,
     punchDmg: 11,
@@ -42,6 +46,7 @@ const HEROES = {
     id: 'zyrethia',
     name: 'Zyrethia',
     file: './assets/char_zyrethia.glb',
+    mass: 68,
     moveSpeed: 4.28,
     dashSpeed: 9.65,
     punchDmg: 11,
@@ -58,6 +63,7 @@ const HEROES = {
     id: 'doom',
     name: 'Dr. Doom',
     file: './assets/char_doom.glb',
+    mass: 94,
     moveSpeed: 3.92,
     dashSpeed: 8.9,
     punchDmg: 12,
@@ -73,12 +79,12 @@ const HEROES = {
 };
 
 const MOVES = {
-  punch: { total: 0.37, hitStart: 0.09, hitEnd: 0.22, range: 1.52, chip: 2, superGain: 13, hitStun: 0.24, knock: 1.75, lunge: 1.25, highOnly: true, hitY: 1.38, clip: 'Punch' },
-  uppercut: { total: 0.50, hitStart: 0.13, hitEnd: 0.30, range: 1.48, chip: 3, superGain: 16, hitStun: 0.42, knock: 2.35, popY: 5.5, lunge: 1.6, highOnly: false, hitY: 1.32, clip: 'Uppercut' },
-  kick: { total: 0.52, hitStart: 0.14, hitEnd: 0.32, range: 1.78, chip: 3, superGain: 16, hitStun: 0.30, knock: 2.95, lunge: 1.4, highOnly: false, hitY: 1.15, clip: 'Kick' },
-  lowkick: { total: 0.48, hitStart: 0.12, hitEnd: 0.28, range: 1.74, chip: 2, superGain: 14, hitStun: 0.28, knock: 2.25, lunge: 1.2, lowOnly: true, hitY: 0.38, clip: 'LowKick' },
-  jumpkick: { total: 0.50, hitStart: 0.07, hitEnd: 0.40, range: 1.82, chip: 4, superGain: 17, hitStun: 0.36, knock: 3.45, popY: 2.0, lunge: 2.8, highOnly: false, hitY: 1.05, clip: 'JumpKick' },
-  special: { total: 0.76, hitStart: 0.19, hitEnd: 0.48, range: 2.40, chip: 11, superCost: 50, hitStun: 0.54, knock: 5.6, popY: 3.8, lunge: 7.4, highOnly: false, hitY: 1.22, clip: 'Special' },
+  punch: { total: 0.37, hitStart: 0.09, hitEnd: 0.22, range: 1.52, chip: 2, superGain: 13, hitStun: 0.24, knock: 2.0, lunge: 1.35, highOnly: true, hitY: 1.38, clip: 'Punch' },
+  uppercut: { total: 0.50, hitStart: 0.13, hitEnd: 0.30, range: 1.48, chip: 3, superGain: 16, hitStun: 0.42, knock: 2.6, popY: 5.8, lunge: 1.65, highOnly: false, hitY: 1.32, clip: 'Uppercut' },
+  kick: { total: 0.52, hitStart: 0.14, hitEnd: 0.32, range: 1.78, chip: 3, superGain: 16, hitStun: 0.30, knock: 3.2, lunge: 1.45, highOnly: false, hitY: 1.15, clip: 'Kick' },
+  lowkick: { total: 0.48, hitStart: 0.12, hitEnd: 0.28, range: 1.74, chip: 2, superGain: 14, hitStun: 0.28, knock: 2.4, lunge: 1.25, lowOnly: true, hitY: 0.38, clip: 'LowKick' },
+  jumpkick: { total: 0.50, hitStart: 0.07, hitEnd: 0.40, range: 1.82, chip: 4, superGain: 17, hitStun: 0.36, knock: 3.6, popY: 2.1, lunge: 2.9, highOnly: false, hitY: 1.05, clip: 'JumpKick' },
+  special: { total: 0.76, hitStart: 0.19, hitEnd: 0.48, range: 2.40, chip: 11, superCost: 50, hitStun: 0.54, knock: 5.8, popY: 4.1, lunge: 7.4, highOnly: false, hitY: 1.22, clip: 'Special' },
 };
 
 const ARENA = {
@@ -88,6 +94,18 @@ const ARENA = {
   p1SpawnX: -2.15,
   p2SpawnX: 2.15,
 };
+
+const SURFACE_PHYSICS = {
+  concrete: { accel: 40, decel: 26, traction: 1.00 },
+  wood: { accel: 36, decel: 23, traction: 0.96 },
+  grass: { accel: 34, decel: 28, traction: 0.92 },
+  gravel: { accel: 29, decel: 32, traction: 0.85 },
+};
+
+const FIXED_DT = 1 / 60;
+const PHYS_GROUP_GROUND = 1;
+const PHYS_GROUP_FIGHTER = 2;
+const PHYS_GROUP_PROP = 4;
 
 export class ShadowDuelGame {
   constructor(canvas, ui, net) {
@@ -103,13 +121,23 @@ export class ShadowDuelGame {
     this.mySlot = 1;
     this.highQuality = true;
 
+    this.dracoLoader = new DRACOLoader();
+    this.dracoLoader.setDecoderPath('./vendor/draco/gltf/');
     this.loader = new GLTFLoader();
+    this.loader.setDRACOLoader(this.dracoLoader);
+
     this.glbBuffers = {};
     this.modelCache = { 1: {}, 2: {} };
 
     this.fighters = [null, null];
     this.particles = [];
     this.rings = [];
+    this.contactShadows = [];
+    this.lods = [];
+    this.windFoliage = [];
+    this.distantTerrainGroup = null;
+    this.dynProps = [];
+    this.loadedEnvAssets = [];
     this.stageProps = { coneL: null, coneR: null, angleL: 0, velL: 0, angleR: 0, velR: 0 };
 
     this.round = 1;
@@ -131,53 +159,329 @@ export class ShadowDuelGame {
     this._aiDecisionTimer = 0;
     this._aiIntent = { moveX: 0, crouch: false, blocking: false };
 
-    this.camPos = new THREE.Vector3(0, 1.85, 7.2);
+    // Critically-damped spring camera state
+    this.camPos = new THREE.Vector3(0, 1.85, 7.6);
     this.camLook = new THREE.Vector3(0, 1.35, -0.5);
+    this.camVel = new THREE.Vector3();
+    this.lookVel = new THREE.Vector3();
 
+    // Fixed-timestep physics accumulator & performance telemetry
+    this.physAccumulator = 0;
+    this.physicsStepsTotal = 0;
+    this._fpsSamples = [];
+    this.avgFps = 60;
+    this._simTime = 0;
+
+    this._initPhysicsWorld();
     this._initRendererAndScene();
     this._bindResize();
     this._bindNetworkEvents();
     this._clock = new THREE.Clock();
   }
 
+  // -------------------------------------------------------------------------
+  // Layer 2: Fixed 60 Hz Cannon-es Physics World & Surface ContactMaterials
+  // -------------------------------------------------------------------------
+  _initPhysicsWorld() {
+    this.world = new CANNON.World({
+      gravity: new CANNON.Vec3(0, -19.2, 0),
+    });
+    this.world.broadphase = new CANNON.SAPBroadphase(this.world);
+    this.world.allowSleep = true;
+    this.world.solver.iterations = 10;
+
+    this.physMats = {
+      fighter: new CANNON.Material('fighter'),
+      prop: new CANNON.Material('prop'),
+      concrete: new CANNON.Material('concrete'),
+      wood: new CANNON.Material('wood'),
+      grass: new CANNON.Material('grass'),
+      gravel: new CANNON.Material('gravel'),
+      wall: new CANNON.Material('wall'),
+    };
+
+    const addContact = (a, b, friction, restitution) => {
+      this.world.addContactMaterial(new CANNON.ContactMaterial(a, b, {
+        friction,
+        restitution,
+        contactEquationStiffness: 1e7,
+        contactEquationRelaxation: 3.5,
+      }));
+    };
+
+    addContact(this.physMats.fighter, this.physMats.concrete, 0.36, 0.04);
+    addContact(this.physMats.fighter, this.physMats.wood, 0.30, 0.07);
+    addContact(this.physMats.fighter, this.physMats.grass, 0.48, 0.02);
+    addContact(this.physMats.fighter, this.physMats.gravel, 0.56, 0.01);
+    addContact(this.physMats.fighter, this.physMats.wall, 0.08, 0.25);
+    addContact(this.physMats.fighter, this.physMats.prop, 0.26, 0.52);
+
+    addContact(this.physMats.prop, this.physMats.concrete, 0.48, 0.34);
+    addContact(this.physMats.prop, this.physMats.wood, 0.44, 0.36);
+    addContact(this.physMats.prop, this.physMats.grass, 0.70, 0.16);
+    addContact(this.physMats.prop, this.physMats.gravel, 0.78, 0.12);
+    addContact(this.physMats.prop, this.physMats.wall, 0.32, 0.45);
+    addContact(this.physMats.prop, this.physMats.prop, 0.45, 0.40);
+
+    // Surface-specific static ground colliders matching Blender stage slabs (Top surface at y = 0)
+    const addGroundZone = (xCenter, halfW, mat) => {
+      const b = new CANNON.Body({
+        mass: 0,
+        material: mat,
+        collisionFilterGroup: PHYS_GROUP_GROUND,
+        collisionFilterMask: PHYS_GROUP_FIGHTER | PHYS_GROUP_PROP,
+      });
+      b.addShape(new CANNON.Box(new CANNON.Vec3(halfW, 0.5, 6.0)));
+      b.position.set(xCenter, -0.5, 0.0);
+      this.world.addBody(b);
+    };
+
+    // |x| <= 3.6 -> concrete; 3.6..4.7 -> wood; 4.7..5.45 -> grass; |x| > 5.45 -> gravel
+    addGroundZone(0.0, 3.6, this.physMats.concrete);
+    addGroundZone(-4.15, 0.55, this.physMats.wood);
+    addGroundZone(4.15, 0.55, this.physMats.wood);
+    addGroundZone(-5.075, 0.375, this.physMats.grass);
+    addGroundZone(5.075, 0.375, this.physMats.grass);
+    addGroundZone(-8.75, 3.3, this.physMats.gravel);
+    addGroundZone(8.75, 3.3, this.physMats.gravel);
+
+    // Invisible boundary walls & rear gate barrier so rigid-body props bounce cleanly
+    for (const [x, rotY] of [[-6.9, 0], [6.9, 0]]) {
+      const w = new CANNON.Body({
+        mass: 0,
+        material: this.physMats.wall,
+        collisionFilterGroup: PHYS_GROUP_GROUND,
+        collisionFilterMask: PHYS_GROUP_FIGHTER | PHYS_GROUP_PROP,
+      });
+      w.addShape(new CANNON.Box(new CANNON.Vec3(0.4, 3.5, 6.0)));
+      w.position.set(x, 3.0, 0.0);
+      w.quaternion.setFromEuler(0, rotY, 0);
+      this.world.addBody(w);
+    }
+
+    const rearWall = new CANNON.Body({
+      mass: 0,
+      material: this.physMats.wall,
+      collisionFilterGroup: PHYS_GROUP_GROUND,
+      collisionFilterMask: PHYS_GROUP_PROP,
+    });
+    rearWall.addShape(new CANNON.Box(new CANNON.Vec3(11.0, 2.0, 0.4)));
+    rearWall.position.set(0, 1.5, -1.75);
+    this.world.addBody(rearWall);
+  }
+
+  _createFighterBody(slot, charId) {
+    const cfg = HEROES[charId] || HEROES.naruto;
+    const x = slot === 1 ? ARENA.p1SpawnX : ARENA.p2SpawnX;
+    const body = new CANNON.Body({
+      mass: cfg.mass || 75,
+      material: this.physMats.fighter,
+      linearDamping: 0.04,
+      fixedRotation: true,
+      allowSleep: false,
+      collisionFilterGroup: PHYS_GROUP_FIGHTER,
+      collisionFilterMask: PHYS_GROUP_GROUND | PHYS_GROUP_PROP,
+    });
+    // Lock Z movement to 2.5D combat lane while keeping full X/Y real physics integration
+    body.linearFactor.set(1, 1, 0);
+    body.angularFactor.set(0, 0, 0);
+
+    // Compound capsule collider: foot sphere + torso cylinder + head sphere (bottom touches y = 0)
+    body.addShape(new CANNON.Sphere(0.28), new CANNON.Vec3(0, 0.28, 0));
+    body.addShape(new CANNON.Cylinder(0.28, 0.28, 0.86, 8), new CANNON.Vec3(0, 0.86, 0));
+    body.addShape(new CANNON.Sphere(0.23), new CANNON.Vec3(0, 1.46, 0));
+    body.position.set(x, 0, ARENA.laneZ);
+    this.world.addBody(body);
+    return body;
+  }
+
+  _registerDynamicProp(mesh, kind, mass, halfExtents) {
+    // Reparent prop into scene root so Cannon physics drives world transform directly
+    mesh.updateWorldMatrix(true, false);
+    const wPos = new THREE.Vector3();
+    const wQuat = new THREE.Quaternion();
+    const wScale = new THREE.Vector3();
+    mesh.matrixWorld.decompose(wPos, wQuat, wScale);
+    this.scene.attach(mesh);
+    mesh.position.copy(wPos);
+    mesh.quaternion.copy(wQuat);
+
+    const body = new CANNON.Body({
+      mass,
+      material: this.physMats.prop,
+      linearDamping: 0.14,
+      angularDamping: 0.26,
+      sleepSpeedLimit: 0.15,
+      sleepTimeLimit: 0.6,
+      collisionFilterGroup: PHYS_GROUP_PROP,
+      collisionFilterMask: PHYS_GROUP_GROUND | PHYS_GROUP_FIGHTER | PHYS_GROUP_PROP,
+    });
+
+    if (kind === 'cone') {
+      // Cone mesh origin sits at y = 0 base -> offset center of mass up by 0.22m
+      body.addShape(new CANNON.Box(new CANNON.Vec3(0.21, 0.03, 0.21)), new CANNON.Vec3(0, 0.03, 0));
+      body.addShape(new CANNON.Cylinder(0.05, 0.17, 0.56, 8), new CANNON.Vec3(0, 0.34, 0));
+    } else {
+      body.addShape(new CANNON.Box(new CANNON.Vec3(halfExtents.x, halfExtents.y, halfExtents.z)));
+    }
+
+    body.position.set(wPos.x, wPos.y, wPos.z);
+    body.quaternion.set(wQuat.x, wQuat.y, wQuat.z, wQuat.w);
+
+    body.addEventListener('collide', (evt) => {
+      const impact = Math.abs(evt.contact?.getImpactVelocityAlongNormal?.() || 0);
+      if (impact > 1.75) {
+        sound.playPropHit(impact, { x: body.position.x, y: body.position.y, z: body.position.z }, kind);
+      }
+    });
+
+    this.world.addBody(body);
+    this.dynProps.push({
+      mesh,
+      body,
+      kind,
+      spawnPos: wPos.clone(),
+      spawnQuat: wQuat.clone(),
+    });
+  }
+
+  _resetDynamicProps() {
+    for (const p of this.dynProps) {
+      p.body.position.set(p.spawnPos.x, p.spawnPos.y, p.spawnPos.z);
+      p.body.quaternion.set(p.spawnQuat.x, p.spawnQuat.y, p.spawnQuat.z, p.spawnQuat.w);
+      p.body.velocity.set(0, 0, 0);
+      p.body.angularVelocity.set(0, 0, 0);
+      p.body.wakeUp();
+      p.mesh.position.copy(p.spawnPos);
+      p.mesh.quaternion.copy(p.spawnQuat);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Layer 1: Renderer, Atmospheric Sky, Procedural HDR IBL, Env Kit & LODs
+  // -------------------------------------------------------------------------
+  _buildProceduralHdrEnvironment() {
+    // Build a 64x32 equirectangular HDR FloatType sky + solar lobe + ground bounce map for realistic IBL
+    const w = 64;
+    const h = 32;
+    const data = new Float32Array(w * h * 4);
+    const sunDir = new THREE.Vector3(-0.46, 0.72, 0.52).normalize();
+    const dir = new THREE.Vector3();
+
+    for (let y = 0; y < h; y++) {
+      const v = y / (h - 1);
+      const theta = (1 - v) * Math.PI; // 0 = zenith, pi = nadir
+      const sinT = Math.sin(theta);
+      const cosT = Math.cos(theta);
+      for (let x = 0; x < w; x++) {
+        const phi = (x / w) * Math.PI * 2;
+        dir.set(sinT * Math.cos(phi), cosT, sinT * Math.sin(phi));
+
+        let r; let g; let b;
+        if (dir.y >= 0) {
+          const t = Math.pow(dir.y, 0.58);
+          r = THREE.MathUtils.lerp(0.95, 0.24, t);
+          g = THREE.MathUtils.lerp(0.98, 0.54, t);
+          b = THREE.MathUtils.lerp(1.05, 0.94, t);
+          const sunDot = Math.max(0, dir.dot(sunDir));
+          const mie = Math.pow(sunDot, 18) * 1.4 + Math.pow(sunDot, 120) * 6.5;
+          r += mie * 1.15;
+          g += mie * 0.98;
+          b += mie * 0.76;
+        } else {
+          const gFade = Math.min(1, -dir.y * 2.5);
+          r = THREE.MathUtils.lerp(0.45, 0.19, gFade);
+          g = THREE.MathUtils.lerp(0.44, 0.17, gFade);
+          b = THREE.MathUtils.lerp(0.46, 0.16, gFade);
+        }
+
+        const idx = (y * w + x) * 4;
+        data[idx] = r;
+        data[idx + 1] = g;
+        data[idx + 2] = b;
+        data[idx + 3] = 1.0;
+      }
+    }
+
+    const eqTex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType);
+    eqTex.mapping = THREE.EquirectangularReflectionMapping;
+    eqTex.magFilter = THREE.LinearFilter;
+    eqTex.minFilter = THREE.LinearFilter;
+    eqTex.needsUpdate = true;
+
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    pmrem.compileEquirectangularShader();
+    const envRT = pmrem.fromEquirectangular(eqTex);
+    this.scene.environment = envRT.texture;
+    eqTex.dispose();
+    pmrem.dispose();
+  }
+
   _initRendererAndScene() {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this._applyQuality();
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x9bc8e4);
-    this.scene.fog = new THREE.FogExp2(0xcde2f0, 0.012);
+    this.scene.fog = new THREE.FogExp2(0xcde2f0, 0.0085);
 
-    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 260);
+    this.camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 320);
 
-    const skyGeo = new THREE.SphereGeometry(180, 24, 16);
+    // Physical Rayleigh + Mie atmospheric sky shader
+    const sunDir = new THREE.Vector3(-0.46, 0.72, 0.52).normalize();
+    const skyGeo = new THREE.SphereGeometry(220, 32, 20);
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color(0x3478b4) },
+        topColor: { value: new THREE.Color(0x2563a8) },
         horizonColor: { value: new THREE.Color(0xdcf0fc) },
+        sunColor: { value: new THREE.Color(0xfff1d0) },
+        sunDir: { value: sunDir.clone() },
       },
-      vertexShader: `varying vec3 vWorld; void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vWorld = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
-      fragmentShader: `uniform vec3 topColor; uniform vec3 horizonColor; varying vec3 vWorld; void main(){ float h = clamp(normalize(vWorld).y * 1.4, 0.0, 1.0); gl_FragColor = vec4(mix(horizonColor, topColor, pow(h, 0.65)), 1.0); }`,
+      vertexShader: `
+        varying vec3 vWorldDir;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldDir = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 horizonColor;
+        uniform vec3 sunColor;
+        uniform vec3 sunDir;
+        varying vec3 vWorldDir;
+        void main() {
+          vec3 d = normalize(vWorldDir);
+          float h = clamp(d.y * 1.45, 0.0, 1.0);
+          vec3 sky = mix(horizonColor, topColor, pow(h, 0.62));
+          float mu = max(0.0, dot(d, normalize(sunDir)));
+          float halo = pow(mu, 10.0) * 0.24 + pow(mu, 140.0) * 0.85;
+          gl_FragColor = vec4(sky + sunColor * halo, 1.0);
+        }
+      `,
     });
-    this.scene.add(new THREE.Mesh(skyGeo, this.skyMat));
+    const skyMesh = new THREE.Mesh(skyGeo, this.skyMat);
+    skyMesh.frustumCulled = false;
+    this.scene.add(skyMesh);
 
-    this.hemiLight = new THREE.HemisphereLight(0xe5f4ff, 0x6e6052, 0.95);
+    this.hemiLight = new THREE.HemisphereLight(0xe5f4ff, 0x5c4f44, 0.88);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff5e4, 2.35);
-    this.sunLight.position.set(-9, 16, 11);
+    this.sunLight = new THREE.DirectionalLight(0xfff4e0, 2.35);
+    this.sunLight.position.set(-9, 15, 10);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 1;
-    this.sunLight.shadow.camera.far = 55;
-    const d = 14;
+    this.sunLight.shadow.camera.far = 42;
+    const d = 9.5;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -191,16 +495,7 @@ export class ShadowDuelGame {
     this.rimLight.position.set(4, 6, -12);
     this.scene.add(this.rimLight);
 
-    // Lightweight procedural environment map so metallic PBR armor & blades reflect skylight cleanly
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color(0x9dc4e5);
-    const envKey = new THREE.DirectionalLight(0xfff5e4, 3.0);
-    envKey.position.set(-4, 8, 6);
-    envScene.add(envKey);
-    envScene.add(new THREE.HemisphereLight(0xdbeafe, 0x3b2f28, 2.2));
-    this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
-    pmrem.dispose();
+    this._buildProceduralHdrEnvironment();
   }
 
   _applyQuality() {
@@ -225,20 +520,26 @@ export class ShadowDuelGame {
     if (isShadow) {
       this.skyMat.uniforms.topColor.value.setHex(0x160a24);
       this.skyMat.uniforms.horizonColor.value.setHex(0xf97316);
+      this.skyMat.uniforms.sunColor.value.setHex(0xff9e44);
       this.scene.fog.color.setHex(0x2a1428);
+      this.scene.fog.density = 0.011;
       this.sunLight.intensity = 1.15;
       this.hemiLight.intensity = 0.45;
       this.rimLight.color.setHex(0xfb923c);
       this.rimLight.intensity = 1.85;
     } else {
-      this.skyMat.uniforms.topColor.value.setHex(0x3478b4);
+      this.skyMat.uniforms.topColor.value.setHex(0x2563a8);
       this.skyMat.uniforms.horizonColor.value.setHex(0xdcf0fc);
+      this.skyMat.uniforms.sunColor.value.setHex(0xfff1d0);
       this.scene.fog.color.setHex(0xcde2f0);
+      this.scene.fog.density = 0.0085;
       this.sunLight.intensity = 2.35;
-      this.hemiLight.intensity = 0.95;
+      this.hemiLight.intensity = 0.88;
       this.rimLight.color.setHex(0xc2e2ff);
       this.rimLight.intensity = 0.55;
     }
+
+    sound.setAmbienceActive(this.gameState !== 'loading', isShadow);
 
     for (const sl of [1, 2]) {
       for (const entry of Object.values(this.modelCache[sl])) {
@@ -264,29 +565,109 @@ export class ShadowDuelGame {
     });
   }
 
+  _wireEnvironmentKit({ courtyard, foliage, terrain, props }) {
+    // 1. Courtyard hero stage: shadows, frustum culling, static matrix freeze
+    const groundKeywords = ['Street_Asphalt', 'Driveway_Checker', 'Courtyard_Floor', 'Zone_WoodDeck', 'Zone_GrassVerge', 'Zone_GravelShoulder', 'Road_Curb'];
+    courtyard.scene.traverse((obj) => {
+      obj.frustumCulled = true;
+      obj.updateMatrix();
+      obj.matrixAutoUpdate = false;
+      if (obj.isMesh) {
+        const isGround = groundKeywords.some((k) => obj.name.includes(k));
+        obj.castShadow = !isGround;
+        obj.receiveShadow = true;
+      }
+    });
+    this.scene.add(courtyard.scene);
+
+    // 2. Foliage Kit: pair *_LOD0 and *_LOD1 into THREE.LOD (switch at 22m) & register WindFoliage_*
+    const lod0Nodes = [];
+    const lod1Map = new Map();
+    foliage.scene.traverse((obj) => {
+      obj.frustumCulled = true;
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+      if (obj.name.endsWith('_LOD0')) lod0Nodes.push(obj);
+      else if (obj.name.endsWith('_LOD1')) lod1Map.set(obj.name.slice(0, -5), obj);
+      if (obj.name.startsWith('WindFoliage_') && !obj.name.endsWith('_Fronds')) {
+        this.windFoliage.push({
+          node: obj,
+          baseRotX: obj.rotation.x,
+          baseRotZ: obj.rotation.z,
+          phase: (this.windFoliage.length + 1) * 1.17,
+          amp: obj.name.includes('GrassTufts') ? 0.045 : 0.018,
+        });
+      }
+    });
+
+    this.scene.add(foliage.scene);
+
+    for (const lod0 of lod0Nodes) {
+      const baseName = lod0.name.slice(0, -5);
+      const lod1 = lod1Map.get(baseName);
+      if (!lod1) continue;
+      const lod = new THREE.LOD();
+      lod.name = `${baseName}_LODGroup`;
+      lod.position.copy(lod0.position);
+      lod0.position.set(0, 0, 0);
+      lod1.position.set(0, 0, 0);
+      lod.addLevel(lod0, 0);
+      lod.addLevel(lod1, 22);
+      this.scene.add(lod);
+      this.lods.push(lod);
+    }
+
+    // 3. Distant Parallax Foothills & Horizon Terrain
+    this.distantTerrainGroup = terrain.scene;
+    terrain.scene.traverse((obj) => {
+      obj.frustumCulled = true;
+      if (obj.isMesh) {
+        obj.castShadow = false;
+        obj.receiveShadow = true;
+      }
+    });
+    this.scene.add(terrain.scene);
+
+    // 4. Interactive Physics Props (Cones + Wooden Crates) & Static Benches/Lamps
+    const dynamicTargets = [];
+    props.scene.traverse((obj) => {
+      obj.frustumCulled = true;
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+      if (obj.name === 'ArenaCone_L' || obj.name === 'ArenaCone_R') {
+        dynamicTargets.push({ obj, kind: 'cone', mass: 4.5, halfExtents: { x: 0.21, y: 0.30, z: 0.21 } });
+      } else if (obj.name === 'WoodCrate_L' || obj.name === 'WoodCrate_R') {
+        dynamicTargets.push({ obj, kind: 'wood', mass: 16.0, halfExtents: { x: 0.28, y: 0.28, z: 0.28 } });
+      }
+    });
+    this.scene.add(props.scene);
+    for (const item of dynamicTargets) {
+      this._registerDynamicProp(item.obj, item.kind, item.mass, item.halfExtents);
+    }
+  }
+
   async loadAssets() {
     const setProg = (pct, msg) => {
       if (this.ui.loadingBar) this.ui.loadingBar.style.width = `${pct}%`;
       if (this.ui.loadingText) this.ui.loadingText.textContent = msg;
     };
 
-    setProg(18, 'Loading DATM Campus Gate 3D Arena…');
-    const arenaGltf = await this.loader.loadAsync('./assets/datm_arena.glb');
-    arenaGltf.scene.traverse((obj) => {
-      if (obj.isMesh) {
-        const isGround = obj.name.includes('Street_Asphalt') || obj.name.includes('Checker') || obj.name.includes('Courtyard_Floor');
-        obj.castShadow = !isGround;
-        obj.receiveShadow = true;
-        if (obj.name === 'ArenaCone_L') {
-          this.stageProps.coneL = obj;
-          obj.userData.baseRotZ = obj.rotation.z;
-        } else if (obj.name === 'ArenaCone_R') {
-          this.stageProps.coneR = obj;
-          obj.userData.baseRotZ = obj.rotation.z;
-        }
-      }
-    });
-    this.scene.add(arenaGltf.scene);
+    setProg(14, 'Loading Draco-compressed DATM Courtyard, Foliage & Terrain…');
+    const envFiles = [
+      './assets/env/env_courtyard_stage.glb',
+      './assets/env/env_foliage_kit.glb',
+      './assets/env/env_distant_terrain.glb',
+      './assets/env/env_props_kit.glb',
+    ];
+    const [courtyard, foliage, terrain, props] = await Promise.all(
+      envFiles.map((f) => this.loader.loadAsync(f))
+    );
+    this.loadedEnvAssets = [...envFiles];
+    this._wireEnvironmentKit({ courtyard, foliage, terrain, props });
     this._addArenaFloorMarkers();
 
     setProg(38, 'Loading Naruto Uzumaki rigged fighter…');
@@ -300,11 +681,13 @@ export class ShadowDuelGame {
     setProg(76, 'Loading Zyrethia (Onyx Ghostblade) rigged fighter…');
     this.glbBuffers.zyrethia = await (await fetch(HEROES.zyrethia.file)).arrayBuffer();
 
-    setProg(92, 'Loading Victor Von Doom rigged fighter…');
+    setProg(90, 'Loading Victor Von Doom rigged fighter…');
     this.glbBuffers.doom = await (await fetch(HEROES.doom.file)).arrayBuffer();
 
+    sound.loadManifest('./assets/sfx_manifest.json');
     await this.setupMatchFighters('naruto', 'itachi');
     this.gameState = 'menu';
+    sound.setAmbienceActive(true, this.shadowStyle === 'shadow');
     setProg(100, 'Ready!');
     this.ui.loadingScreen.classList.add('hidden');
     this.ui.menuScreen.classList.remove('hidden');
@@ -312,17 +695,41 @@ export class ShadowDuelGame {
     this._animate();
   }
 
+  _makeContactShadowTexture() {
+    const sz = 128;
+    const cvs = document.createElement('canvas');
+    cvs.width = sz;
+    cvs.height = sz;
+    const ctx = cvs.getContext('2d');
+    const grad = ctx.createRadialGradient(sz / 2, sz / 2, 4, sz / 2, sz / 2, sz / 2);
+    grad.addColorStop(0.0, 'rgba(8, 10, 14, 0.72)');
+    grad.addColorStop(0.45, 'rgba(8, 10, 14, 0.36)');
+    grad.addColorStop(0.82, 'rgba(8, 10, 14, 0.08)');
+    grad.addColorStop(1.0, 'rgba(8, 10, 14, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, sz, sz);
+    const tex = new THREE.CanvasTexture(cvs);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
   _addArenaFloorMarkers() {
-    const ringGeo = new THREE.RingGeometry(0.42, 0.50, 28);
+    const shadowTex = this._makeContactShadowTexture();
+    const shadowGeo = new THREE.PlaneGeometry(1.18, 0.88);
+    shadowGeo.rotateX(-Math.PI / 2);
+    this.contactShadows = [
+      new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.88 })),
+      new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.88 })),
+    ];
+    this.contactShadows.forEach((s) => this.scene.add(s));
+
+    const ringGeo = new THREE.RingGeometry(0.42, 0.48, 32);
     ringGeo.rotateX(-Math.PI / 2);
     this.rings = [
-      new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.72, side: THREE.DoubleSide })),
-      new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xe11d48, transparent: true, opacity: 0.72, side: THREE.DoubleSide })),
+      new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.58, depthWrite: false, side: THREE.DoubleSide })),
+      new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xe11d48, transparent: true, opacity: 0.58, depthWrite: false, side: THREE.DoubleSide })),
     ];
-    this.rings.forEach((r) => {
-      r.visible = true;
-      this.scene.add(r);
-    });
+    this.rings.forEach((r) => this.scene.add(r));
   }
 
   async _ensureSlotModel(slot, charId) {
@@ -344,7 +751,7 @@ export class ShadowDuelGame {
       if (obj.isMesh) {
         obj.castShadow = true;
         obj.receiveShadow = true;
-        obj.frustumCulled = false;
+        obj.frustumCulled = true;
         if (obj.material?.isMeshStandardMaterial && (charId === 'zyrethia' || charId === 'doom')) {
           obj.material.envMapIntensity = 1.35;
         }
@@ -369,6 +776,11 @@ export class ShadowDuelGame {
         act.clampWhenFinished = true;
       } else {
         act.setLoop(THREE.LoopRepeat);
+        // Prime continuous blend-tree layers without cutting mid-cycle
+        if (key === 'FightIdle' || key === 'Walk' || key === 'Run' || key === 'Crouch' || key === 'Block') {
+          act.play();
+          act.setEffectiveWeight(key === 'FightIdle' ? 1.0 : 0.0);
+        }
       }
       actions[key] = act;
     }
@@ -379,18 +791,29 @@ export class ShadowDuelGame {
   }
 
   _makeFighterObj(slot, charId, model) {
+    // Remove previous physics body if re-initializing slot
+    const prev = this.fighters[slot - 1];
+    if (prev?.body) this.world.removeBody(prev.body);
+
+    const body = this._createFighterBody(slot, charId);
+    const spawnX = slot === 1 ? ARENA.p1SpawnX : ARENA.p2SpawnX;
     return {
       slot,
       charId,
       cfg: HEROES[charId],
       model,
-      pos: new THREE.Vector3(slot === 1 ? ARENA.p1SpawnX : ARENA.p2SpawnX, 0, ARENA.laneZ),
+      body,
+      pos: new THREE.Vector3(spawnX, 0, ARENA.laneZ),
       vel: new THREE.Vector3(),
       yaw: slot === 1 ? Math.PI * 0.44 : -Math.PI * 0.44,
       hp: 100,
       maxHp: 100,
       superMeter: 25,
       onGround: true,
+      coyoteTimer: 0.11,
+      inputBuffer: null,
+      turnTimer: 0,
+      lastMoveSign: 0,
       crouch: false,
       blocking: false,
       state: 'idle',
@@ -409,6 +832,7 @@ export class ShadowDuelGame {
       comboCount: 0,
       comboResetTimer: 0,
       curClip: null,
+      locomotionWeights: { idle: 1, walk: 0, run: 0, crouch: 0, block: 0 },
     };
   }
 
@@ -434,13 +858,22 @@ export class ShadowDuelGame {
     const [f1, f2] = this.fighters;
     if (!f1 || !f2) return;
 
+    this._resetDynamicProps();
+
     for (const f of this.fighters) {
-      f.pos.set(f.slot === 1 ? ARENA.p1SpawnX : ARENA.p2SpawnX, 0, ARENA.laneZ);
+      const sx = f.slot === 1 ? ARENA.p1SpawnX : ARENA.p2SpawnX;
+      f.pos.set(sx, 0, ARENA.laneZ);
       f.vel.set(0, 0, 0);
+      f.body.position.set(sx, 0, ARENA.laneZ);
+      f.body.velocity.set(0, 0, 0);
       f.yaw = f.slot === 1 ? Math.PI * 0.44 : -Math.PI * 0.44;
       f.hp = f.maxHp;
       f.crouch = false;
       f.blocking = false;
+      f.coyoteTimer = 0.11;
+      f.inputBuffer = null;
+      f.turnTimer = 0;
+      f.lastMoveSign = 0;
       f.state = 'idle';
       f.stateTime = 0;
       f.attackType = null;
@@ -455,6 +888,7 @@ export class ShadowDuelGame {
       f.model.root.position.copy(f.pos);
       f.model.root.rotation.set(0, f.yaw, 0);
       f.model.root.scale.set(1, 1, 1);
+      f.locomotionWeights = { idle: 1, walk: 0, run: 0, crouch: 0, block: 0 };
       this._playClip(f, 'FightIdle', 0.05);
     }
 
@@ -477,6 +911,7 @@ export class ShadowDuelGame {
     this.fighters[0].superMeter = 25;
     this.fighters[1].superMeter = 25;
     sound.unlock();
+    sound.setAmbienceActive(true, this.shadowStyle === 'shadow');
 
     this.gameState = 'fighting';
     this.ui.menuScreen.classList.add('hidden');
@@ -523,12 +958,87 @@ export class ShadowDuelGame {
     }
   }
 
+  _updateAnimationBlendTree(fighter, dt) {
+    const acts = fighter.model.actions;
+    const oneShots = ['Jump', 'JumpKick', 'Dash', 'LowKick', 'Punch', 'Uppercut', 'Kick', 'Special', 'Hit', 'KO', 'Victory'];
+    if (fighter.state !== 'idle' || !fighter.onGround) {
+      return;
+    }
+
+    // Smoothly fade out any clamped one-shot action before returning to continuous blend tree
+    const fadeRate = Math.min(1, dt * 18);
+    for (const k of oneShots) {
+      const a = acts[k];
+      if (!a) continue;
+      const w = a.getEffectiveWeight();
+      if (a.isRunning() || w > 0.01) {
+        const nextW = THREE.MathUtils.lerp(w, 0, fadeRate);
+        a.setEffectiveWeight(nextW);
+        if (nextW < 0.02) a.stop();
+      }
+    }
+
+    // Continuous normalized blend tree between FightIdle, Walk, Run, Crouch, Block
+    const speedRatio = THREE.MathUtils.clamp(Math.abs(fighter.vel.x) / fighter.cfg.moveSpeed, 0, 1.35);
+    const targets = {
+      idle: 0,
+      walk: 0,
+      run: 0,
+      crouch: 0,
+      block: 0,
+    };
+
+    if (fighter.blocking) {
+      targets.block = 1.0;
+    } else if (fighter.crouch) {
+      targets.crouch = 1.0;
+    } else if (speedRatio < 0.09) {
+      targets.idle = 1.0;
+    } else if (speedRatio <= 0.72) {
+      const t = THREE.MathUtils.smoothstep(speedRatio, 0.09, 0.72);
+      targets.idle = 1.0 - t;
+      targets.walk = t;
+    } else {
+      const t = THREE.MathUtils.smoothstep(speedRatio, 0.72, 1.08);
+      targets.walk = 1.0 - t;
+      targets.run = t;
+    }
+
+    const rate = Math.min(1, dt * 14);
+    const mapClip = {
+      idle: acts.FightIdle || acts.Idle,
+      walk: acts.Walk,
+      run: acts.Run || acts.Walk,
+      crouch: acts.Crouch || acts.FightIdle,
+      block: acts.Block || acts.FightIdle,
+    };
+
+    for (const key of Object.keys(targets)) {
+      fighter.locomotionWeights[key] = THREE.MathUtils.lerp(fighter.locomotionWeights[key] ?? 0, targets[key], rate);
+      const act = mapClip[key];
+      if (!act) continue;
+      if (!act.isRunning() && fighter.locomotionWeights[key] > 0.01) act.play();
+      act.setEffectiveWeight(fighter.locomotionWeights[key]);
+      if (key === 'walk' || key === 'run') {
+        act.setEffectiveTimeScale(0.95 + speedRatio * 0.42);
+      }
+    }
+  }
+
   _playClip(fighter, name, fade = 0.10) {
     const acts = fighter.model.actions;
     const next = acts[name] || acts.FightIdle || acts.Idle;
     if (!next) return;
     const isOneShot = ['Jump', 'JumpKick', 'Dash', 'LowKick', 'Punch', 'Uppercut', 'Kick', 'Special', 'Hit', 'KO'].includes(name);
     if (fighter.curClip === name && !isOneShot) return;
+
+    // Fade down background locomotion blend-tree weights smoothly during one-shot/victory actions
+    for (const k of ['FightIdle', 'Idle', 'Walk', 'Run', 'Crouch', 'Block']) {
+      const bg = acts[k];
+      if (bg && bg !== next) {
+        bg.setEffectiveWeight(name === 'FightIdle' && k === 'FightIdle' ? 1.0 : 0.0);
+      }
+    }
 
     const prev = fighter.curClip ? acts[fighter.curClip] : null;
     const speed = name === 'Walk' || name === 'Run' ? 1.25 : name === 'Dash' ? 1.4 : 1.0;
@@ -569,6 +1079,7 @@ export class ShadowDuelGame {
     if (this.mode === 'wifi') this.net.leaveRoom();
     sound.stopClips(0.08);
     this.gameState = 'menu';
+    sound.setAmbienceActive(true, this.shadowStyle === 'shadow');
     this.ui.hud.classList.add('hidden');
     this.ui.pauseScreen.classList.add('hidden');
     this.ui.endScreen.classList.add('hidden');
@@ -603,12 +1114,13 @@ export class ShadowDuelGame {
       }
       if (msg.atkSeq && msg.atkSeq !== rf.lastRemoteAtkSeq) {
         rf.lastRemoteAtkSeq = msg.atkSeq;
-        if (msg.atkKind === 'special') sound.playSpecialCast(rf.charId, rf.pos.x, rf.slot);
-        else if (msg.atkKind === 'dash') sound.playDash(rf.charId, rf.pos.x, rf.slot);
-        else if (msg.atkKind === 'jump') sound.playJump(rf.charId, rf.pos.x, rf.slot);
+        const pos = { x: rf.pos.x, y: rf.pos.y + 1.0, z: ARENA.laneZ };
+        if (msg.atkKind === 'special') sound.playSpecialCast(rf.charId, pos, rf.slot);
+        else if (msg.atkKind === 'dash') sound.playDash(rf.charId, pos, rf.slot);
+        else if (msg.atkKind === 'jump') sound.playJump(rf.charId, pos, rf.slot, surfaceAtX(rf.pos.x));
         else if (msg.atkKind) {
           const heavy = msg.atkKind === 'kick' || msg.atkKind === 'jumpkick' || msg.atkKind === 'uppercut';
-          sound.playWhoosh(rf.charId, rf.pos.x, heavy, rf.slot);
+          sound.playWhoosh(rf.charId, pos, heavy, rf.slot);
         }
       }
     });
@@ -625,9 +1137,10 @@ export class ShadowDuelGame {
       if (attacker && me.attackType && MOVES[me.attackType] && !me.attackDidHit) {
         me.attackDidHit = true;
         me.vel.x = Math.sign(me.pos.x - attacker.pos.x || 1) * 4.2;
+        me.body.velocity.x = me.vel.x;
         const mx = (me.pos.x + attacker.pos.x) * 0.5;
         this._spawnSparks(new THREE.Vector3(mx, 1.25, ARENA.laneZ), 0xfef08a, 24);
-        sound.playClash(mx);
+        sound.playClash({ x: mx, y: 1.25, z: ARENA.laneZ });
         this.showBanner('CLASH!', 0.7);
         this.net.send({
           type: 'damage_ack',
@@ -678,10 +1191,11 @@ export class ShadowDuelGame {
         if (attacker) {
           attacker.superMeter = msg.attackerSuper;
           attacker.vel.x = Math.sign(attacker.pos.x - victim.pos.x || -1) * 4.2;
+          attacker.body.velocity.x = attacker.vel.x;
         }
         const mx = (victim.pos.x + (attacker?.pos.x || 0)) * 0.5;
         this._spawnSparks(new THREE.Vector3(mx, 1.25, ARENA.laneZ), 0xfef08a, 24);
-        sound.playClash(mx);
+        sound.playClash({ x: mx, y: 1.25, z: ARENA.laneZ });
         this.showBanner('CLASH!', 0.7);
         return;
       }
@@ -692,7 +1206,7 @@ export class ShadowDuelGame {
         attacker.superMeter = Math.min(100, msg.attackerSuper ?? attacker.superMeter);
         attacker.comboCount = msg.blocked ? 0 : attacker.comboCount + 1;
         attacker.comboResetTimer = 1.4;
-        if (!msg.blocked && attacker.comboCount >= 2) sound.playCombo(attacker.comboCount, attacker.pos.x);
+        if (!msg.blocked && attacker.comboCount >= 2) sound.playCombo(attacker.comboCount, { x: attacker.pos.x, y: 1.4, z: ARENA.laneZ });
       }
 
       const specY = MOVES[msg.attackType]?.hitY || 1.22;
@@ -700,18 +1214,17 @@ export class ShadowDuelGame {
       const colHex = msg.blocked ? 0x38bdf8 : msg.attackType === 'special' ? attacker?.cfg.auraColor || 0xf59e0b : 0xfde047;
       this._spawnSparks(impact, colHex, msg.blocked ? 10 : 22);
 
-      if (msg.blocked) sound.playBlock(victim.charId, victim.pos.x, victim.slot);
-      else if (msg.attackType === 'special') sound.playSpecialHit(victim.charId, victim.pos.x, victim.slot);
-      else if (msg.attackType === 'uppercut') sound.playUppercutHit(victim.charId, victim.pos.x, victim.slot);
+      if (msg.blocked) sound.playBlock(victim.charId, impact, victim.slot);
+      else if (msg.attackType === 'special') sound.playSpecialHit(victim.charId, impact, victim.slot);
+      else if (msg.attackType === 'uppercut') sound.playUppercutHit(victim.charId, impact, victim.slot);
       else if (msg.attackType === 'kick' || msg.attackType === 'lowkick' || msg.attackType === 'jumpkick') {
-        sound.playKickHit(victim.charId, victim.pos.x, victim.slot);
-      } else sound.playPunchHit(victim.charId, victim.pos.x, victim.slot);
+        sound.playKickHit(victim.charId, impact, victim.slot);
+      } else sound.playPunchHit(victim.charId, impact, victim.slot);
 
       if (msg.wallSlam) {
         this.showToast('WALL SLAM! +5', 1.1);
-        sound.playWallSlam(victim.charId, victim.pos.x, victim.slot);
-        if (victim.pos.x < 0) this.stageProps.velL = -7.5;
-        else this.stageProps.velR = 7.5;
+        sound.playWallSlam(victim.charId, impact, victim.slot);
+        this._nudgeCornerProps(victim.pos.x, Math.sign(victim.pos.x) * 8.0);
       }
 
       this.hitstop = msg.attackType === 'special' ? 0.085 : 0.045;
@@ -721,7 +1234,7 @@ export class ShadowDuelGame {
         victim.state = 'ko';
         this.koSlowTimer = 0.90;
         this._playClip(victim, 'KO', 0.06);
-        sound.playKO(victim.charId, victim.pos.x, victim.slot);
+        sound.playKO(victim.charId, impact, victim.slot);
         if (this.mySlot === 1) {
           this._triggerRoundKO(msg.attackerSlot);
         }
@@ -760,6 +1273,15 @@ export class ShadowDuelGame {
     });
   }
 
+  _nudgeCornerProps(xPos, impulseX) {
+    for (const p of this.dynProps) {
+      if (Math.sign(p.body.position.x) === Math.sign(xPos) && Math.abs(p.body.position.x - xPos) < 2.2) {
+        p.body.wakeUp();
+        p.body.applyImpulse(new CANNON.Vec3(impulseX * 0.9, 6.5, (Math.random() - 0.5) * 3.0), new CANNON.Vec3(0, 0.25, 0));
+      }
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Physics-Driven Combat Mechanics
   // -------------------------------------------------------------------------
@@ -771,10 +1293,11 @@ export class ShadowDuelGame {
     fighter.blocking = false;
     fighter.crouch = false;
     fighter.vel.x = dirX * fighter.cfg.dashSpeed * 1.12;
+    fighter.body.velocity.x = fighter.vel.x;
     fighter.squashY = 0.92;
     fighter.leanZ = -dirX * 0.14;
     fighter.attackSeq = ++this.attackSeq;
-    sound.playDash(fighter.charId, fighter.pos.x, fighter.slot);
+    sound.playDash(fighter.charId, { x: fighter.pos.x, y: 1.0, z: ARENA.laneZ }, fighter.slot);
     this._playClip(fighter, 'Dash', 0.05);
     this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.06, ARENA.laneZ), -dirX, 8);
     if (this.mode === 'wifi' && fighter.slot === this.mySlot) {
@@ -795,15 +1318,16 @@ export class ShadowDuelGame {
       return false;
     }
 
+    const pos = { x: fighter.pos.x, y: fighter.pos.y + 1.1, z: ARENA.laneZ };
     if (kind === 'special') {
       fighter.superMeter -= spec.superCost;
       fighter.squashY = 1.07;
-      sound.playSpecialCast(fighter.charId, fighter.pos.x, fighter.slot);
+      sound.playSpecialCast(fighter.charId, pos, fighter.slot);
       this._spawnSparks(new THREE.Vector3(fighter.pos.x, 1.1, ARENA.laneZ), fighter.cfg.auraColor, 20);
       this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.06, ARENA.laneZ), -(fighter.yaw >= 0 ? 1 : -1), 10);
     } else {
       const heavy = kind === 'kick' || kind === 'jumpkick' || kind === 'uppercut';
-      sound.playWhoosh(fighter.charId, fighter.pos.x, heavy, fighter.slot);
+      sound.playWhoosh(fighter.charId, pos, heavy, fighter.slot);
     }
 
     fighter.state = kind;
@@ -836,11 +1360,11 @@ export class ShadowDuelGame {
     victim.wallBounced = true;
     victim.hp = Math.max(0, victim.hp - 5);
     victim.vel.x = -knockSign * Math.max(2.6, Math.abs(victim.vel.x) * 0.62);
-    victim.vel.y = Math.max(victim.vel.y, 2.3);
+    victim.vel.y = Math.max(victim.vel.y, 2.5);
+    victim.body.velocity.set(victim.vel.x, victim.vel.y, 0);
     victim.onGround = false;
-    if (victim.pos.x < 0) this.stageProps.velL = -8.5;
-    else this.stageProps.velR = 8.5;
-    sound.playWallSlam(victim.charId, victim.pos.x, victim.slot);
+    this._nudgeCornerProps(victim.pos.x, knockSign * 14.0);
+    sound.playWallSlam(victim.charId, { x: victim.pos.x, y: 1.0, z: ARENA.laneZ }, victim.slot);
     this._spawnSparks(new THREE.Vector3(victim.pos.x, Math.max(0.8, victim.pos.y + 0.7), ARENA.laneZ), 0xf97316, 16);
     this.showToast('WALL SLAM! +5', 1.1);
     return true;
@@ -854,14 +1378,27 @@ export class ShadowDuelGame {
     victim.wallBounced = false;
     victim.bounceLeft = 1;
 
+    // Momentum-conserving physics impulse scaled by mass ratio
+    const atkMass = attacker?.cfg.mass || 75;
+    const vicMass = victim.cfg.mass || 75;
+    const massRatio = THREE.MathUtils.clamp(atkMass / vicMass, 0.78, 1.25);
     const knockSign = attacker ? Math.sign(victim.pos.x - attacker.pos.x) || 1 : 1;
     const kScale = isBlocked ? 0.45 : 1.0;
-    victim.vel.x = knockSign * knock * kScale;
+
+    victim.vel.x = knockSign * knock * kScale * massRatio;
+    victim.body.velocity.x = victim.vel.x;
+    if (attacker && !isBlocked) {
+      // Conservation of momentum recoil on attacker
+      attacker.vel.x -= knockSign * knock * 0.14;
+      attacker.body.velocity.x = attacker.vel.x;
+    }
+
     victim.leanZ = -knockSign * (isBlocked ? 0.08 : 0.24);
     victim.squashY = isBlocked ? 0.94 : 0.89;
 
     if (!isBlocked && popY > 0) {
-      victim.vel.y = Math.max(victim.vel.y, popY);
+      victim.vel.y = Math.max(victim.vel.y, popY * massRatio);
+      victim.body.velocity.y = victim.vel.y;
       victim.onGround = false;
     }
 
@@ -871,21 +1408,23 @@ export class ShadowDuelGame {
     }
 
     const specY = MOVES[kind]?.hitY || 1.2;
+    const impact = new THREE.Vector3(victim.pos.x, victim.pos.y + (victim.crouch ? 0.65 : specY), ARENA.laneZ);
     const impactColor = isBlocked ? 0x38bdf8 : kind === 'special' ? attacker?.cfg.auraColor || 0xf59e0b : 0xfde047;
-    this._spawnSparks(new THREE.Vector3(victim.pos.x, victim.pos.y + (victim.crouch ? 0.65 : specY), ARENA.laneZ), impactColor, isBlocked ? 10 : 22);
+    this._spawnSparks(impact, impactColor, isBlocked ? 10 : 22);
 
     if (victim.hp <= 0) {
       victim.state = 'ko';
       victim.hitStun = 99;
       victim.vel.y = Math.max(victim.vel.y, 2.8);
+      victim.body.velocity.y = victim.vel.y;
       victim.onGround = false;
       this.koSlowTimer = 0.90;
       this._playClip(victim, 'KO', 0.06);
-      sound.playKO(victim.charId, victim.pos.x, victim.slot);
+      sound.playKO(victim.charId, impact, victim.slot);
       this.hitstop = 0.11;
       this.shakeAmt = 0.30;
     } else if (isBlocked) {
-      sound.playBlock(victim.charId, victim.pos.x, victim.slot);
+      sound.playBlock(victim.charId, impact, victim.slot);
       this.hitstop = 0.03;
       this.shakeAmt = 0.04;
     } else {
@@ -893,11 +1432,11 @@ export class ShadowDuelGame {
       victim.stateTime = 0;
       victim.hitStun = hitStun;
       this._playClip(victim, 'Hit', 0.05);
-      if (kind === 'special') sound.playSpecialHit(victim.charId, victim.pos.x, victim.slot);
-      else if (kind === 'uppercut') sound.playUppercutHit(victim.charId, victim.pos.x, victim.slot);
+      if (kind === 'special') sound.playSpecialHit(victim.charId, impact, victim.slot);
+      else if (kind === 'uppercut') sound.playUppercutHit(victim.charId, impact, victim.slot);
       else if (kind === 'kick' || kind === 'lowkick' || kind === 'jumpkick') {
-        sound.playKickHit(victim.charId, victim.pos.x, victim.slot);
-      } else sound.playPunchHit(victim.charId, victim.pos.x, victim.slot);
+        sound.playKickHit(victim.charId, impact, victim.slot);
+      } else sound.playPunchHit(victim.charId, impact, victim.slot);
       this.hitstop = kind === 'special' ? 0.085 : 0.045;
       this.shakeAmt = kind === 'special' ? 0.25 : 0.10;
     }
@@ -944,11 +1483,13 @@ export class ShadowDuelGame {
       defender.attackDidHit = true;
       attacker.vel.x = -facingSign * 4.2;
       defender.vel.x = facingSign * 4.2;
+      attacker.body.velocity.x = attacker.vel.x;
+      defender.body.velocity.x = defender.vel.x;
       attacker.superMeter = Math.min(100, attacker.superMeter + 8);
       defender.superMeter = Math.min(100, defender.superMeter + 8);
       const mx = (attacker.pos.x + defender.pos.x) * 0.5;
       this._spawnSparks(new THREE.Vector3(mx, 1.25, ARENA.laneZ), 0xfef08a, 24);
-      sound.playClash(mx);
+      sound.playClash({ x: mx, y: 1.25, z: ARENA.laneZ });
       this.showBanner('CLASH!', 0.7);
       return;
     }
@@ -958,7 +1499,7 @@ export class ShadowDuelGame {
     if (!res.blocked) {
       attacker.comboCount += 1;
       attacker.comboResetTimer = 1.4;
-      if (attacker.comboCount >= 2) sound.playCombo(attacker.comboCount, attacker.pos.x);
+      if (attacker.comboCount >= 2) sound.playCombo(attacker.comboCount, { x: attacker.pos.x, y: 1.4, z: ARENA.laneZ });
     } else {
       attacker.comboCount = 0;
     }
@@ -1008,7 +1549,7 @@ export class ShadowDuelGame {
     this.roundPhase = 'match_over';
     this.gameState = 'ended';
     const winner = this.fighters[winnerSlot - 1];
-    sound.playVictory(winner?.charId || 'naruto', winner?.pos.x || 0, winner?.slot);
+    sound.playVictory(winner?.charId || 'naruto', { x: winner?.pos.x || 0, y: 1.3, z: ARENA.laneZ }, winner?.slot);
     const wName = winner ? winner.cfg.name.toUpperCase() : `PLAYER ${winnerSlot}`;
     if (this.ui.endBadge) this.ui.endBadge.textContent = `MATCH COMPLETE · ${this.p1Wins} - ${this.p2Wins}`;
     if (this.ui.endTitle) this.ui.endTitle.textContent = `P${winnerSlot} · ${wName} WINS!`;
@@ -1104,12 +1645,24 @@ export class ShadowDuelGame {
   }
 
   // -------------------------------------------------------------------------
-  // Weighty Physics Simulation (Acceleration, Hang-Time, Bounce, Lean, Recoil)
+  // Fixed 60 Hz Physics Step (Coyote Time, Input Buffer, Surface Traction, Cannon Sync)
   // -------------------------------------------------------------------------
-  _updateFighterLocal(fighter, foe, inp, dt) {
+  _stepFighterPhysics(fighter, foe, inp, dt) {
     if (fighter.comboResetTimer > 0) {
       fighter.comboResetTimer -= dt;
       if (fighter.comboResetTimer <= 0) fighter.comboCount = 0;
+    }
+    if (fighter.turnTimer > 0) fighter.turnTimer = Math.max(0, fighter.turnTimer - dt);
+
+    // Track buffered discrete inputs so combos & jumps chain smoothly across recovery
+    if (inp.special) fighter.inputBuffer = { action: 'special', crouch: inp.crouch, timer: 0.14 };
+    else if (inp.kick) fighter.inputBuffer = { action: 'kick', crouch: inp.crouch, timer: 0.14 };
+    else if (inp.punch) fighter.inputBuffer = { action: 'punch', crouch: inp.crouch, timer: 0.14 };
+    else if (inp.jump) fighter.inputBuffer = { action: 'jump', crouch: false, timer: 0.12 };
+    else if (inp.dashDir) fighter.inputBuffer = { action: 'dash', dir: inp.dashDir, timer: 0.12 };
+    else if (fighter.inputBuffer) {
+      fighter.inputBuffer.timer -= dt;
+      if (fighter.inputBuffer.timer <= 0) fighter.inputBuffer = null;
     }
 
     if ((fighter.state === 'idle' || fighter.state === 'dash') && foe) {
@@ -1123,36 +1676,59 @@ export class ShadowDuelGame {
 
     const canControl = this.roundPhase === 'fight' && fighter.state === 'idle';
     const facingSign = fighter.yaw >= 0 ? 1 : -1;
+    const surface = surfaceAtX(fighter.pos.x);
+    const surfCfg = SURFACE_PHYSICS[surface] || SURFACE_PHYSICS.concrete;
     const holdingAway = canControl && inp.moveX * facingSign < -0.35 && foe && Math.abs(foe.pos.x - fighter.pos.x) < 2.9 && Boolean(foe.attackType);
 
     fighter.crouch = canControl && Boolean(inp.crouch) && fighter.onGround && !inp.blocking;
     fighter.blocking = canControl && fighter.onGround && (Boolean(inp.blocking) || holdingAway);
 
-    // Trigger jump, air kick, ground strikes, dash
+    // Coyote grace window while grounded
+    if (fighter.onGround) fighter.coyoteTimer = 0.11;
+    else fighter.coyoteTimer = Math.max(0, fighter.coyoteTimer - dt);
+
+    // Execute buffered or fresh actions when controllable
     if (canControl) {
-      if (inp.jump && fighter.onGround && !fighter.blocking) {
-        fighter.vel.y = 6.95;
+      const buf = fighter.inputBuffer;
+      const wantJump = inp.jump || (buf?.action === 'jump');
+      const wantKick = inp.kick || (buf?.action === 'kick');
+      const wantPunch = inp.punch || (buf?.action === 'punch');
+      const wantSpecial = inp.special || (buf?.action === 'special');
+      const dashDir = inp.dashDir || (buf?.action === 'dash' ? buf.dir : 0);
+      const useCrouch = inp.crouch || Boolean(buf?.crouch);
+
+      if (wantJump && fighter.coyoteTimer > 0 && !fighter.blocking) {
+        fighter.coyoteTimer = 0;
+        fighter.inputBuffer = null;
+        fighter.vel.y = 7.15;
         fighter.vel.x = inp.moveX * fighter.cfg.moveSpeed * 1.15 + fighter.vel.x * 0.25;
+        fighter.body.velocity.set(fighter.vel.x, fighter.vel.y, 0);
         fighter.onGround = false;
         fighter.crouch = false;
         fighter.squashY = 1.09;
         this._playClip(fighter, 'Jump', 0.06);
-        sound.playJump(fighter.charId, fighter.pos.x, fighter.slot);
+        sound.playJump(fighter.charId, { x: fighter.pos.x, y: 0.2, z: ARENA.laneZ }, fighter.slot, surface);
         this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.05, ARENA.laneZ), 0, 6);
         if (this.mode === 'wifi' && fighter.slot === this.mySlot) {
           this._sendMyNetState(true, 'jump');
         }
-      } else if (!fighter.onGround && inp.kick) {
-        this._startAttack(fighter, 'jumpkick');
+      } else if (!fighter.onGround && wantKick) {
+        if (this._startAttack(fighter, 'jumpkick')) fighter.inputBuffer = null;
       } else if (fighter.onGround && !fighter.blocking) {
-        if (inp.special) this._startAttack(fighter, 'special');
-        else if (inp.kick) this._startAttack(fighter, fighter.crouch ? 'lowkick' : 'kick');
-        else if (inp.punch) this._startAttack(fighter, fighter.crouch ? 'uppercut' : 'punch');
-        else if (inp.dashDir) this._startDash(fighter, inp.dashDir);
+        if (wantSpecial) {
+          if (this._startAttack(fighter, 'special')) fighter.inputBuffer = null;
+        } else if (wantKick) {
+          if (this._startAttack(fighter, useCrouch ? 'lowkick' : 'kick')) fighter.inputBuffer = null;
+        } else if (wantPunch) {
+          if (this._startAttack(fighter, useCrouch ? 'uppercut' : 'punch')) fighter.inputBuffer = null;
+        } else if (dashDir) {
+          fighter.inputBuffer = null;
+          this._startDash(fighter, dashDir);
+        }
       }
     }
 
-    // Horizontal motion with real traction / inertia / aerodynamic friction
+    // Horizontal surface-aware acceleration / deceleration curves
     if (fighter.state === 'dash') {
       fighter.stateTime += dt;
       fighter.dashTimer -= dt;
@@ -1168,7 +1744,7 @@ export class ShadowDuelGame {
       const spec = MOVES[fighter.state];
       if (fighter.onGround) {
         if (fighter.stateTime < spec.hitStart * 1.15) {
-          const targetLunge = facingSign * spec.lunge;
+          const targetLunge = facingSign * spec.lunge * surfCfg.traction;
           fighter.vel.x += (targetLunge - fighter.vel.x) * Math.min(1, dt * 22);
         } else {
           fighter.vel.x *= Math.exp(-dt * 12);
@@ -1195,59 +1771,87 @@ export class ShadowDuelGame {
       fighter.vel.x *= Math.exp(-dt * (fighter.onGround ? 5.8 : 1.5));
     } else if (canControl) {
       if (fighter.onGround) {
-        const targetVx = (fighter.blocking || fighter.crouch || Math.abs(inp.moveX) < 0.08) ? 0 : inp.moveX * fighter.cfg.moveSpeed;
-        const rate = Math.abs(targetVx) > 0.1 ? 38 : 22;
-        if (targetVx * fighter.vel.x < -1.5) {
+        const moveInput = (fighter.blocking || fighter.crouch || Math.abs(inp.moveX) < 0.08) ? 0 : inp.moveX;
+        const moveSign = Math.sign(moveInput);
+        if (moveSign !== 0 && fighter.lastMoveSign !== 0 && moveSign !== fighter.lastMoveSign && Math.abs(fighter.vel.x) > 1.6) {
+          fighter.turnTimer = 0.14;
+          sound.playClothRustle(fighter.charId, { x: fighter.pos.x, y: 1.0, z: ARENA.laneZ }, 0.65, fighter.slot);
+        }
+        if (moveSign !== 0) fighter.lastMoveSign = moveSign;
+
+        const targetVx = moveInput * fighter.cfg.moveSpeed * surfCfg.traction;
+        const isReversing = targetVx * fighter.vel.x < -1.1;
+        const rate = isReversing ? surfCfg.accel * 1.45 : Math.abs(targetVx) > 0.1 ? surfCfg.accel : surfCfg.decel;
+        if (isReversing) {
           this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.05, ARENA.laneZ), -Math.sign(targetVx), 2);
         }
         fighter.vel.x += (targetVx - fighter.vel.x) * Math.min(1, dt * rate);
       } else {
-        // Gentle air steering preserving jump arc momentum
         fighter.vel.x += (inp.moveX * fighter.cfg.moveSpeed * 0.9 - fighter.vel.x) * Math.min(1, dt * 4.5);
       }
     }
 
-    // Asymmetric Shadow Fight gravity (subtle apex hang + brisk fall)
-    const preVy = fighter.vel.y;
-    if (!fighter.onGround) {
-      const grav = Math.abs(fighter.vel.y) < 1.45 ? 13.5 : 22.0;
-      fighter.vel.y -= grav * dt;
+    // Drive Cannon-es body velocity & keep Z aligned to 2.5D combat plane
+    const preVy = fighter.body.velocity.y;
+    fighter.body.velocity.x = fighter.vel.x;
+    fighter.body.position.z = ARENA.laneZ;
+    // Asymmetric apex hang feel during jump rise near peak
+    if (!fighter.onGround && Math.abs(fighter.body.velocity.y) < 1.35) {
+      fighter.body.applyForce(new CANNON.Vec3(0, fighter.body.mass * 5.8, 0), fighter.body.position);
     }
 
-    fighter.pos.x += fighter.vel.x * dt;
-    fighter.pos.y += fighter.vel.y * dt;
-    fighter.pos.z = THREE.MathUtils.lerp(fighter.pos.z, ARENA.laneZ, Math.min(1, dt * 12));
+    // Step result will be read after world.step(FIXED_DT) -> store preVy & handle ground check cleanly
+    fighter._preStepVy = preVy;
+  }
+
+  _postStepFighterSync(fighter, dt) {
+    // Sync Three.js position from Cannon-es physics body
+    const bx = THREE.MathUtils.clamp(fighter.body.position.x, ARENA.minX, ARENA.maxX);
+    let by = fighter.body.position.y;
+    if (bx !== fighter.body.position.x) {
+      fighter.body.position.x = bx;
+    }
+
+    const preVy = fighter._preStepVy ?? fighter.vel.y;
+    fighter.vel.set(fighter.body.velocity.x, fighter.body.velocity.y, 0);
 
     // Mid-flight live wall ricochet on hard knockback
     if ((fighter.state === 'hit' || fighter.state === 'ko') && !fighter.wallBounced && Math.abs(fighter.vel.x) > 2.2) {
-      if (fighter.pos.x <= ARENA.minX + 0.08 || fighter.pos.x >= ARENA.maxX - 0.08) {
-        this._triggerWallSlam(fighter, Math.sign(fighter.pos.x));
+      if (bx <= ARENA.minX + 0.08 || bx >= ARENA.maxX - 0.08) {
+        this._triggerWallSlam(fighter, Math.sign(bx));
       }
     }
 
-    // Ground landing & air juggle bounce
-    if (fighter.pos.y <= 0) {
-      if (!fighter.onGround && preVy < -2.2) {
+    const surface = surfaceAtX(bx);
+
+    // Ground contact & juggle bounce check from Cannon-es vertical position/velocity
+    if (by <= 0.035 && fighter.body.velocity.y <= 0.15) {
+      by = 0;
+      fighter.body.position.y = 0;
+      if (!fighter.onGround && preVy < -2.0) {
         if ((fighter.state === 'hit' || fighter.state === 'ko') && fighter.bounceLeft > 0 && -preVy > 3.7) {
           fighter.bounceLeft = 0;
-          fighter.pos.y = 0.02;
-          fighter.vel.y = Math.min(3.4, -preVy * 0.35);
-          fighter.vel.x *= 0.72;
+          by = 0.03;
+          fighter.body.position.y = by;
+          fighter.body.velocity.y = Math.min(3.4, -preVy * 0.35);
+          fighter.body.velocity.x *= 0.72;
+          fighter.vel.set(fighter.body.velocity.x, fighter.body.velocity.y, 0);
           fighter.onGround = false;
           fighter.squashY = 0.85;
-          sound.playBounce(fighter.pos.x, -preVy);
-          this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.06, ARENA.laneZ), 0, 9);
+          sound.playLand({ x: bx, y: 0.1, z: ARENA.laneZ }, -preVy, surface, fighter.charId, fighter.slot);
+          this._spawnDust(new THREE.Vector3(bx, 0.06, ARENA.laneZ), 0, 9);
         } else {
-          fighter.pos.y = 0;
+          fighter.body.velocity.y = 0;
           fighter.vel.y = 0;
           fighter.onGround = true;
           fighter.bounceLeft = 1;
-          fighter.squashY = Math.max(0.86, 1.0 - (-preVy * 0.015));
-          sound.playLand(fighter.pos.x, -preVy);
-          this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.05, ARENA.laneZ), 0, 5);
+          fighter.squashY = Math.max(0.84, 1.0 - (-preVy * 0.017));
+          this.shakeAmt = Math.max(this.shakeAmt, Math.min(0.065, -preVy * 0.007));
+          sound.playLand({ x: bx, y: 0.05, z: ARENA.laneZ }, -preVy, surface, fighter.charId, fighter.slot);
+          this._spawnDust(new THREE.Vector3(bx, 0.05, ARENA.laneZ), 0, 5);
         }
       } else {
-        fighter.pos.y = 0;
+        fighter.body.velocity.y = 0;
         fighter.vel.y = 0;
         fighter.onGround = true;
         fighter.bounceLeft = 1;
@@ -1256,11 +1860,23 @@ export class ShadowDuelGame {
         fighter.state = 'idle';
         fighter.attackType = null;
       }
+    } else if (by > 0.06) {
+      fighter.onGround = false;
     }
 
-    fighter.pos.x = THREE.MathUtils.clamp(fighter.pos.x, ARENA.minX, ARENA.maxX);
+    fighter.pos.set(bx, by, ARENA.laneZ);
 
-    // Damped spring squash & stretch + dynamic forward/recoil tilt
+    // Push nearby loose cones/crates smoothly if fighter walks/dashes into them
+    for (const p of this.dynProps) {
+      const dx = p.body.position.x - bx;
+      const dz = p.body.position.z - ARENA.laneZ;
+      if (Math.abs(dx) < 0.62 && Math.abs(dz) < 0.62 && by < 0.6 && Math.abs(fighter.vel.x) > 0.8) {
+        p.body.wakeUp();
+        p.body.applyImpulse(new CANNON.Vec3(fighter.vel.x * 1.4, 0.8, 0), new CANNON.Vec3(0, 0.25, 0));
+      }
+    }
+
+    // Damped spring squash & stretch + dynamic tilt
     const sqForce = (1.0 - fighter.squashY) * 210 - fighter.squashVel * 16;
     fighter.squashVel += sqForce * dt;
     fighter.squashY = THREE.MathUtils.clamp(fighter.squashY + fighter.squashVel * dt, 0.82, 1.15);
@@ -1269,22 +1885,20 @@ export class ShadowDuelGame {
     let targetLean = 0;
     if (fighter.state === 'dash') targetLean = -Math.sign(fighter.vel.x) * 0.14;
     else if (fighter.state === 'hit') targetLean = Math.sign(fighter.vel.x) * 0.18;
-    else if (fighter.state === 'idle' && Math.abs(fighter.vel.x) > 1.2) targetLean = -Math.sign(fighter.vel.x) * 0.05;
+    else if (fighter.turnTimer > 0) targetLean = Math.sign(fighter.vel.x) * 0.10;
+    else if (fighter.state === 'idle' && Math.abs(fighter.vel.x) > 1.2) targetLean = -Math.sign(fighter.vel.x) * 0.055;
     fighter.leanZ += (targetLean - fighter.leanZ) * Math.min(1, dt * 14);
 
     if (fighter.state === 'idle') {
       if (!fighter.onGround) {
         this._playClip(fighter, 'Jump', 0.07);
-      } else if (fighter.blocking) {
-        this._playClip(fighter, 'Block', 0.07);
-      } else if (fighter.crouch) {
-        this._playClip(fighter, 'Crouch', 0.07);
-      } else if (Math.abs(fighter.vel.x) > 0.35) {
-        const fast = Math.abs(fighter.vel.x) > 3.2;
-        this._playClip(fighter, fast ? 'Run' : 'Walk', 0.09);
-        sound.playFootstep(fighter.charId, fighter.pos.x, fast, fighter.slot);
       } else {
-        this._playClip(fighter, 'FightIdle', 0.10);
+        fighter.curClip = null;
+        this._updateAnimationBlendTree(fighter, dt);
+        if (!fighter.blocking && !fighter.crouch && Math.abs(fighter.vel.x) > 0.42) {
+          const fast = Math.abs(fighter.vel.x) > 3.1;
+          sound.playFootstep(fighter.charId, { x: bx, y: 0.05, z: ARENA.laneZ }, fast, fighter.slot, surface);
+        }
       }
     }
 
@@ -1300,6 +1914,7 @@ export class ShadowDuelGame {
       rf.pos.x = THREE.MathUtils.lerp(rf.pos.x, t.x, blend);
       rf.pos.y = THREE.MathUtils.lerp(rf.pos.y, t.y, blend);
       rf.pos.z = ARENA.laneZ;
+      rf.body.position.set(rf.pos.x, rf.pos.y, ARENA.laneZ);
       let dYaw = t.yaw - rf.yaw;
       while (dYaw > Math.PI) dYaw -= Math.PI * 2;
       while (dYaw < -Math.PI) dYaw += Math.PI * 2;
@@ -1331,6 +1946,8 @@ export class ShadowDuelGame {
       const push = overlap * 0.5;
       f1.pos.x = THREE.MathUtils.clamp(f1.pos.x - sign * push, ARENA.minX, ARENA.maxX);
       f2.pos.x = THREE.MathUtils.clamp(f2.pos.x + sign * push, ARENA.minX, ARENA.maxX);
+      f1.body.position.x = f1.pos.x;
+      f2.body.position.x = f2.pos.x;
     }
   }
 
@@ -1390,7 +2007,34 @@ export class ShadowDuelGame {
     }
   }
 
-  _updateParticlesAndProps(dt) {
+  _updateEnvironmentAnimation(dt) {
+    this._simTime += dt;
+    const t = this._simTime;
+
+    // Gentle wind gusts on trees & verge tufts + LOD visibility distance updates
+    for (const w of this.windFoliage) {
+      const gust = Math.sin(t * 1.45 + w.phase) * 0.65 + Math.sin(t * 3.1 + w.phase * 1.7) * 0.35;
+      w.node.rotation.z = w.baseRotZ + gust * w.amp;
+      w.node.rotation.x = w.baseRotX + Math.cos(t * 1.15 + w.phase) * (w.amp * 0.45);
+    }
+
+    for (const lod of this.lods) {
+      lod.update(this.camera);
+    }
+
+    // Subtle atmospheric horizon parallax tracking camera horizontal pan
+    if (this.distantTerrainGroup) {
+      this.distantTerrainGroup.position.x = -this.camPos.x * 0.14;
+    }
+
+    // Sync Three.js rigid-body prop transforms from Cannon-es world
+    for (const p of this.dynProps) {
+      p.mesh.position.set(p.body.position.x, p.body.position.y, p.body.position.z);
+      p.mesh.quaternion.set(p.body.quaternion.x, p.body.quaternion.y, p.body.quaternion.z, p.body.quaternion.w);
+    }
+  }
+
+  _updateParticles(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
@@ -1403,22 +2047,24 @@ export class ShadowDuelGame {
       p.mesh.position.addScaledVector(p.vel, dt);
       p.mesh.scale.setScalar(Math.max(0.1, p.life * 3.0));
     }
+  }
 
-    // Harmonic spring-damper physics on DATM arena boundary cones
-    const k = 75;
-    const damp = 6.5;
-    if (this.stageProps.coneL) {
-      const acc = -k * this.stageProps.angleL - damp * this.stageProps.velL;
-      this.stageProps.velL += acc * dt;
-      this.stageProps.angleL += this.stageProps.velL * dt;
-      this.stageProps.coneL.rotation.z = (this.stageProps.coneL.userData.baseRotZ || 0) + this.stageProps.angleL;
-    }
-    if (this.stageProps.coneR) {
-      const acc = -k * this.stageProps.angleR - damp * this.stageProps.velR;
-      this.stageProps.velR += acc * dt;
-      this.stageProps.angleR += this.stageProps.velR * dt;
-      this.stageProps.coneR.rotation.z = (this.stageProps.coneR.userData.baseRotZ || 0) + this.stageProps.angleR;
-    }
+  _updateFloorMarkers() {
+    const [f1, f2] = this.fighters;
+    if (!f1 || !f2) return;
+    [f1, f2].forEach((f, idx) => {
+      const hFade = THREE.MathUtils.clamp(1.0 - f.pos.y * 0.42, 0.25, 1.0);
+      if (this.rings[idx]) {
+        this.rings[idx].position.set(f.pos.x, 0.022, f.pos.z);
+        this.rings[idx].scale.setScalar(THREE.MathUtils.lerp(0.85, 1.0, hFade));
+        this.rings[idx].material.opacity = 0.56 * hFade;
+      }
+      if (this.contactShadows[idx]) {
+        this.contactShadows[idx].position.set(f.pos.x, 0.019, f.pos.z);
+        this.contactShadows[idx].scale.setScalar(THREE.MathUtils.lerp(1.22, 0.96, hFade));
+        this.contactShadows[idx].material.opacity = 0.85 * hFade;
+      }
+    });
   }
 
   _getDesiredCamera() {
@@ -1438,7 +2084,7 @@ export class ShadowDuelGame {
       };
     }
 
-    let zoomZ = THREE.MathUtils.clamp(4.85 + dist * 0.65 + portraitPad, 5.1, 10.2);
+    let zoomZ = THREE.MathUtils.clamp(5.10 + dist * 0.65 + portraitPad, 5.3, 10.4);
     let targetX = midX * 0.90;
     let targetY = 1.65 + dist * 0.06 + maxY * 0.35;
 
@@ -1461,15 +2107,31 @@ export class ShadowDuelGame {
     const { pos, look } = this._getDesiredCamera();
     this.camPos.copy(pos);
     this.camLook.copy(look);
+    this.camVel.set(0, 0, 0);
+    this.lookVel.set(0, 0, 0);
     this.camera.position.copy(pos);
     this.camera.lookAt(look);
+    sound.updateListener(pos, look);
+  }
+
+  _stepCriticallyDampedSpring(cur, vel, target, omega, dt) {
+    const f = 1 + 2 * omega * dt;
+    const oo = omega * omega;
+    const hoo = dt * oo;
+    const hhoo = dt * hoo;
+    const detInv = 1 / (f + hhoo);
+    for (const axis of ['x', 'y', 'z']) {
+      const detX = f * cur[axis] + dt * vel[axis] + hhoo * target[axis];
+      const detV = vel[axis] + hoo * (target[axis] - cur[axis]);
+      cur[axis] = detX * detInv;
+      vel[axis] = detV * detInv;
+    }
   }
 
   _updateCamera(dt) {
     const { pos, look } = this._getDesiredCamera();
-    const k = Math.min(1, dt * 8.0);
-    this.camPos.lerp(pos, k);
-    this.camLook.lerp(look, k);
+    this._stepCriticallyDampedSpring(this.camPos, this.camVel, pos, 9.2, dt);
+    this._stepCriticallyDampedSpring(this.camLook, this.lookVel, look, 10.5, dt);
 
     if (this.shakeAmt > 0.001) {
       this.camera.position.set(
@@ -1482,6 +2144,7 @@ export class ShadowDuelGame {
       this.camera.position.copy(this.camPos);
     }
     this.camera.lookAt(this.camLook);
+    sound.updateListener(this.camPos, this.camLook);
   }
 
   _updateHud() {
@@ -1529,6 +2192,12 @@ export class ShadowDuelGame {
     requestAnimationFrame(() => this._animate());
     const rawDt = Math.min(this._clock.getDelta(), 0.05);
 
+    if (rawDt > 0.001) {
+      this._fpsSamples.push(1 / rawDt);
+      if (this._fpsSamples.length > 45) this._fpsSamples.shift();
+      this.avgFps = this._fpsSamples.reduce((a, b) => a + b, 0) / this._fpsSamples.length;
+    }
+
     if (this.input.consumePauseEdge()) {
       if (this.gameState === 'fighting') this.pause();
       else if (this.gameState === 'paused') this.resume();
@@ -1548,24 +2217,23 @@ export class ShadowDuelGame {
     if (this.gameState === 'menu' && f1 && f2) {
       f1.model.mixer.update(rawDt);
       f2.model.mixer.update(rawDt);
-      if (this.rings.length === 2) {
-        this.rings[0].position.set(f1.pos.x, 0.02, f1.pos.z);
-        this.rings[1].position.set(f2.pos.x, 0.02, f2.pos.z);
-      }
+      this._updateFloorMarkers();
+      this._updateEnvironmentAnimation(rawDt);
       this._updateCamera(rawDt);
       this.renderer.render(this.scene, this.camera);
       return;
     }
 
     if (this.gameState === 'fighting' && f1 && f2) {
-      let dt = rawDt;
+      let timeScale = 1.0;
       if (this.hitstop > 0) {
         this.hitstop -= rawDt;
-        dt = rawDt * 0.07;
+        timeScale = 0.07;
       } else if (this.koSlowTimer > 0) {
         this.koSlowTimer -= rawDt;
-        dt = rawDt * 0.25;
+        timeScale = 0.25;
       }
+      const scaledDt = rawDt * timeScale;
 
       if (this.roundPhase === 'intro') {
         this.phaseTimer -= rawDt;
@@ -1586,7 +2254,7 @@ export class ShadowDuelGame {
         }
       } else if (this.roundPhase === 'fight') {
         if (this.mode !== 'wifi' || this.mySlot === 1) {
-          this.roundTimer -= dt;
+          this.roundTimer -= scaledDt;
           const ceilSec = Math.ceil(this.roundTimer);
           if (this.mode === 'wifi' && ceilSec !== this._timerBroadcastSec) {
             this._timerBroadcastSec = ceilSec;
@@ -1640,20 +2308,33 @@ export class ShadowDuelGame {
         }
       }
 
-      if (this.mode === 'solo') {
-        const p1In = this.input.getInput();
-        const aiIn = this._getAiInput(dt, f2, f1);
-        this._updateFighterLocal(f1, f2, p1In, dt);
-        this._updateFighterLocal(f2, f1, aiIn, dt);
-        this._resolveBodySeparation();
-      } else {
-        const me = this.fighters[this.mySlot - 1];
-        const remote = this.fighters[this.mySlot === 1 ? 1 : 0];
-        const myIn = this.input.getInput();
-        this._updateFighterLocal(me, remote, myIn, dt);
-        this._updateRemoteFighter(remote, dt);
-        this._resolveBodySeparation();
+      // Fixed 60 Hz physics accumulator decoupled from rendering FPS
+      this.physAccumulator = Math.min(this.physAccumulator + scaledDt, FIXED_DT * 4);
+      while (this.physAccumulator >= FIXED_DT) {
+        this.physAccumulator -= FIXED_DT;
+        if (this.mode === 'solo') {
+          const p1In = this.input.getInput();
+          const aiIn = this._getAiInput(FIXED_DT, f2, f1);
+          this._stepFighterPhysics(f1, f2, p1In, FIXED_DT);
+          this._stepFighterPhysics(f2, f1, aiIn, FIXED_DT);
+          this.world.step(FIXED_DT);
+          this._postStepFighterSync(f1, FIXED_DT);
+          this._postStepFighterSync(f2, FIXED_DT);
+          this._resolveBodySeparation();
+        } else {
+          const me = this.fighters[this.mySlot - 1];
+          const remote = this.fighters[this.mySlot === 1 ? 1 : 0];
+          const myIn = this.input.getInput();
+          this._stepFighterPhysics(me, remote, myIn, FIXED_DT);
+          this.world.step(FIXED_DT);
+          this._postStepFighterSync(me, FIXED_DT);
+          this._updateRemoteFighter(remote, FIXED_DT);
+          this._resolveBodySeparation();
+        }
+        this.physicsStepsTotal += 1;
+      }
 
+      if (this.mode === 'wifi') {
         this._netSendAcc += rawDt;
         if (this._netSendAcc >= 0.04) {
           this._netSendAcc = 0;
@@ -1661,20 +2342,19 @@ export class ShadowDuelGame {
         }
       }
 
-      if (this.rings.length === 2) {
-        this.rings[0].position.set(f1.pos.x, 0.02, f1.pos.z);
-        this.rings[1].position.set(f2.pos.x, 0.02, f2.pos.z);
-      }
-
-      f1.model.mixer.update(dt);
-      f2.model.mixer.update(dt);
-      this._updateParticlesAndProps(rawDt);
+      f1.model.mixer.update(scaledDt);
+      f2.model.mixer.update(scaledDt);
+      this._updateFloorMarkers();
+      this._updateEnvironmentAnimation(rawDt);
+      this._updateParticles(rawDt);
       this._updateCamera(rawDt);
       this._updateHud();
     } else if (f1 && f2) {
       f1.model.mixer.update(0);
       f2.model.mixer.update(0);
-      this._updateParticlesAndProps(rawDt);
+      this._updateFloorMarkers();
+      this._updateEnvironmentAnimation(rawDt);
+      this._updateParticles(rawDt);
     }
 
     this.renderer.render(this.scene, this.camera);

@@ -37,8 +37,28 @@ fs.copyFileSync(
   path.join(vendorLoaders, 'GLTFLoader.js')
 );
 fs.copyFileSync(
+  path.join(nmThree, 'examples', 'jsm', 'loaders', 'DRACOLoader.js'),
+  path.join(vendorLoaders, 'DRACOLoader.js')
+);
+fs.copyFileSync(
   path.join(nmThree, 'examples', 'jsm', 'utils', 'BufferGeometryUtils.js'),
   path.join(vendorUtils, 'BufferGeometryUtils.js')
+);
+
+// Copy Three.js Draco glTF WASM/JS decoders
+const vendorDraco = path.join(dist, 'vendor', 'draco', 'gltf');
+fs.mkdirSync(vendorDraco, { recursive: true });
+const nmDraco = path.join(nmThree, 'examples', 'jsm', 'libs', 'draco', 'gltf');
+for (const f of ['draco_decoder.js', 'draco_decoder.wasm', 'draco_wasm_wrapper.js']) {
+  fs.copyFileSync(path.join(nmDraco, f), path.join(vendorDraco, f));
+}
+
+// Copy cannon-es pure ES module physics engine
+const vendorCannon = path.join(dist, 'vendor', 'cannon-es');
+fs.mkdirSync(vendorCannon, { recursive: true });
+fs.copyFileSync(
+  path.join(root, 'node_modules', 'cannon-es', 'dist', 'cannon-es.js'),
+  path.join(vendorCannon, 'cannon-es.js')
 );
 
 // Copy standalone PeerJS UMD bundle for cross-network WebRTC Room ID multiplayer

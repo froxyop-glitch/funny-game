@@ -66,6 +66,7 @@ const ui = {
 const net = new RoomNetClient();
 const canvas = document.getElementById('game-canvas');
 const game = new ShadowDuelGame(canvas, ui, net);
+window.__shadowArena = { game, sound, net };
 
 let selectedChar = 'naruto';
 let selectedDiff = 'medium';
