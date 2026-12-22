@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <title>Edo Duelists 3D — Wi-Fi LAN Fighting Arena</title>
+    <title>Naruto vs Itachi: Shadow Arena 3D — DATM Gate</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="./src/style.css" />
     <script type="importmap">
@@ -20,49 +20,50 @@
   <body>
     <canvas id="game-canvas"></canvas>
 
-    <!-- Fighting Match HUD -->
+    <!-- Shadow Fight 2.5D Match HUD -->
     <div id="hud" class="hidden">
       <div class="fight-hud-top">
         <!-- Player 1 Meter -->
         <div class="fighter-hud left">
           <div class="fighter-meta">
-            <span id="p1-name" class="fighter-name">P1 · OFFICER</span>
-            <span class="round-dots" id="p1-dots">● ○</span>
+            <span id="p1-name" class="fighter-name">P1 · NARUTO</span>
+            <span class="round-dots" id="p1-dots">○ ○</span>
           </div>
-          <div class="hp-bar-outer">
+          <div class="hp-bar-outer p1-skew">
             <div id="p1-hp-trail" class="hp-trail"></div>
             <div id="p1-hp-fill" class="hp-fill p1"></div>
           </div>
           <div class="sub-meters">
             <div class="super-wrap"><div id="p1-super" class="super-fill"></div></div>
-            <span id="p1-super-tag" class="super-tag">SUPER 0%</span>
+            <span id="p1-super-tag" class="super-tag">SHADOW 25%</span>
           </div>
         </div>
 
-        <!-- Center Round Clock & Controls -->
+        <!-- Center Round Clock & Quick Toggles -->
         <div class="hud-center-clock">
           <div id="hud-round-label" class="round-label">ROUND 1</div>
           <div id="hud-timer" class="round-clock">99</div>
           <div class="hud-mini-actions">
             <span id="hud-net-pill" class="net-pill hidden">Wi-Fi 12ms</span>
-            <button id="btn-hud-bgm" class="pill-btn active" title="Background Music On/Off">Music: ON</button>
+            <button id="btn-hud-style" class="pill-btn" title="Switch 3D / Shadow Silhouette Style">3D Mode</button>
+            <button id="btn-hud-bgm" class="pill-btn active" title="Music On/Off (M)">Music: ON</button>
             <button id="btn-touch-toggle" class="pill-btn" title="Toggle Touch Controls">Touch</button>
-            <button id="btn-pause" class="pill-btn" title="Pause / Menu (Esc)">Menu</button>
+            <button id="btn-pause" class="pill-btn" title="Menu (Esc)">Menu</button>
           </div>
         </div>
 
         <!-- Player 2 Meter -->
         <div class="fighter-hud right">
           <div class="fighter-meta">
-            <span class="round-dots" id="p2-dots">○ ●</span>
-            <span id="p2-name" class="fighter-name">P2 · MAGISTRATE</span>
+            <span class="round-dots" id="p2-dots">○ ○</span>
+            <span id="p2-name" class="fighter-name">P2 · ITACHI</span>
           </div>
-          <div class="hp-bar-outer">
+          <div class="hp-bar-outer p2-skew">
             <div id="p2-hp-trail" class="hp-trail"></div>
             <div id="p2-hp-fill" class="hp-fill p2"></div>
           </div>
           <div class="sub-meters">
-            <span id="p2-super-tag" class="super-tag">SUPER 0%</span>
+            <span id="p2-super-tag" class="super-tag">SHADOW 25%</span>
             <div class="super-wrap"><div id="p2-super" class="super-fill"></div></div>
           </div>
         </div>
@@ -73,14 +74,16 @@
       <div id="center-banner" class="center-banner hidden">FIGHT!</div>
       <div id="toast-msg" class="toast-msg hidden"></div>
 
-      <!-- PC quick controls strip -->
+      <!-- PC Controls Bar -->
       <div id="pc-hints" class="pc-hints">
-        <span>Move: <kbd>WASD</kbd></span>
-        <span>Punch: <kbd>J</kbd></span>
-        <span>Kick: <kbd>K</kbd></span>
-        <span>Special (50%+): <kbd>L</kbd></span>
-        <span>Block: <kbd>Shift</kbd>/<kbd>F</kbd></span>
-        <span>Jump: <kbd>Space</kbd></span>
+        <span>Move: <kbd>A</kbd><kbd>D</kbd></span>
+        <span>Dash: <kbd>2×A/D</kbd></span>
+        <span>Crouch: <kbd>S</kbd></span>
+        <span>Jump: <kbd>W</kbd>/<kbd>Space</kbd></span>
+        <span>Punch / Uppercut: <kbd>J</kbd> / <kbd>S+J</kbd></span>
+        <span>Kick / Sweep: <kbd>K</kbd> / <kbd>S+K</kbd></span>
+        <span>Shadow (50%+): <kbd>L</kbd></span>
+        <span>Block: <kbd>F</kbd></span>
       </div>
 
       <!-- Mobile Virtual Fighting Controls -->
@@ -95,7 +98,7 @@
           <button id="touch-block" class="f-btn f-block">BLOCK</button>
           <button id="touch-punch" class="f-btn f-punch">PUNCH</button>
           <button id="touch-kick" class="f-btn f-kick">KICK</button>
-          <button id="touch-special" class="f-btn f-special">SPECIAL</button>
+          <button id="touch-special" class="f-btn f-special">SHADOW</button>
         </div>
       </div>
     </div>
@@ -103,55 +106,71 @@
     <!-- Loading Screen -->
     <div id="loading-screen" class="overlay">
       <div class="panel">
-        <div class="badge">BLENDER 3D · 54-BONE SKELETAL COMBAT</div>
-        <h1>Edo Duelists 3D</h1>
-        <p id="loading-text">Loading rigged 3D fighters &amp; Edo street arena…</p>
+        <div class="badge">SHADOW FIGHT 2.5D · DATM GATE ARENA</div>
+        <h1>Shadow Arena: Naruto vs Itachi</h1>
+        <p id="loading-text">Loading DATM Campus Gate &amp; rigged shinobi heroes…</p>
         <div class="progress-bar"><div id="loading-bar" class="progress-fill"></div></div>
       </div>
     </div>
 
-    <!-- Main Menu & Wi-Fi LAN Lobby -->
+    <!-- Shinobi Shadow Lobby -->
     <div id="menu-screen" class="overlay hidden">
-      <div class="panel panel-wide">
-        <div class="badge">PC &amp; MOBILE · SAME WI-FI MULTIPLAYER</div>
-        <h1>Edo Duelists 3D</h1>
-        <p class="subtitle">Face off inside the Edo Lantern District. Play 1v1 over the same Wi-Fi network (PC + Mobile) or battle CPU / Local 2P.</p>
-        <div class="audio-bar">
+      <div class="panel panel-wide shinobi-panel">
+        <div class="badge">DATM CAMPUS MAT · SOLO &amp; 1V1 WI-FI</div>
+        <h1>Shadow Arena: Naruto vs Itachi</h1>
+        <p class="subtitle">Interactive Shadow-Fight combat inside the 3D DATM Gate arena. Fight Solo against AI or challenge a friend 1v1 on the same Wi-Fi.</p>
+
+        <!-- Stage & Style / Audio Bar -->
+        <div class="lobby-toolbar">
+          <span class="mat-pill">Mat: DATM Gate</span>
+          <button id="btn-menu-style" class="pill-btn active">Style: 3D Heroes</button>
           <button id="btn-menu-bgm" class="pill-btn active">Music: ON</button>
           <button id="btn-menu-sfx" class="pill-btn active">Fight SFX: ON</button>
         </div>
 
-        <!-- Fighter Selection -->
-        <div class="section-title">Select Your Fighter</div>
+        <!-- Hero Selection -->
+        <div class="section-title">Choose Your Hero</div>
         <div class="char-select">
-          <button class="char-card active" data-char="puffer">
-            <div class="char-title">Officer (Black Puffer)</div>
-            <div class="char-desc">Fast combos · Agile footwork · Tiger Lunge Special</div>
+          <button class="char-card naruto-card active" data-char="naruto">
+            <div class="char-badge">CHAKRA · FAST</div>
+            <div class="char-title">Naruto Uzumaki</div>
+            <div class="char-desc">Agile shinobi speed · Uppercuts &amp; Flying Kicks · Rasengan Shadow Surge</div>
           </button>
-          <button class="char-card" data-char="nehru">
-            <div class="char-title">Magistrate (Blue Vest)</div>
-            <div class="char-desc">Heavy strikes · Extended kick reach · Royal Surge Special</div>
+          <button class="char-card itachi-card" data-char="itachi">
+            <div class="char-badge">SHARINGAN · POWER</div>
+            <div class="char-title">Itachi Uchiha</div>
+            <div class="char-desc">Akatsuki duel stance · Extended Sweeps &amp; Kicks · Amaterasu Shadow Surge</div>
           </button>
         </div>
 
-        <!-- Quick Solo / Local Modes -->
-        <div class="section-title">Offline &amp; Couch Play</div>
-        <div class="menu-btns">
-          <button id="btn-mode-ai" class="primary-btn">1P vs CPU AI</button>
-          <button id="btn-mode-local" class="secondary-btn">Local 2P (Shared KB)</button>
+        <!-- Streamlined Solo / 1v1 Mode Switcher -->
+        <div class="mode-tabs">
+          <button id="tab-solo" class="mode-tab active">SOLO VS AI</button>
+          <button id="tab-wifi" class="mode-tab">1V1 WI-FI MULTIPLAYER</button>
         </div>
 
-        <!-- Wi-Fi Same-Network Multiplayer Box -->
-        <div class="wifi-box">
+        <!-- Solo AI Panel -->
+        <div id="panel-solo" class="mode-panel">
+          <div class="diff-row">
+            <span class="muted">AI Rank:</span>
+            <button class="diff-btn" data-diff="easy">Genin</button>
+            <button class="diff-btn active" data-diff="medium">Jonin</button>
+            <button class="diff-btn" data-diff="hard">Shadow Kage</button>
+          </div>
+          <button id="btn-start-solo" class="primary-btn cta-full">ENTER ARENA · START SOLO DUEL</button>
+        </div>
+
+        <!-- 1v1 Wi-Fi LAN Panel -->
+        <div id="panel-wifi" class="mode-panel wifi-box hidden">
           <div class="wifi-head">
             <span class="wifi-dot" id="ws-dot"></span>
-            <strong>Wi-Fi LAN Arena (Same Network)</strong>
+            <strong>1v1 Wi-Fi Arena (Same Network)</strong>
             <span id="lan-ip-label" class="lan-ip">Detecting LAN URL…</span>
           </div>
 
           <div id="wifi-idle-controls">
             <div class="menu-btns">
-              <button id="btn-wifi-host" class="primary-btn">Host Wi-Fi Match</button>
+              <button id="btn-wifi-host" class="primary-btn">Host 1v1 Room</button>
               <div class="join-row">
                 <input id="input-room-code" type="text" maxlength="6" placeholder="CODE" autocomplete="off" />
                 <button id="btn-wifi-join" class="secondary-btn">Join Code</button>
@@ -159,11 +178,11 @@
             </div>
             <div id="open-rooms-wrap" class="open-rooms-wrap">
               <div class="open-rooms-header">
-                <span>Open Rooms on Your Wi-Fi:</span>
+                <span>Open 1v1 Rooms on Your Wi-Fi:</span>
                 <button id="btn-refresh-rooms" class="tiny-btn">↻ Refresh</button>
               </div>
               <div id="open-rooms-list" class="open-rooms-list">
-                <span class="muted">No active rooms yet — tap Host Wi-Fi Match!</span>
+                <span class="muted">No active rooms yet — tap Host 1v1 Room!</span>
               </div>
             </div>
           </div>
@@ -171,7 +190,7 @@
           <div id="wifi-room-controls" class="hidden">
             <div class="room-banner">
               <div>Room Code: <strong id="lobby-room-code" class="code-big">----</strong></div>
-              <div id="lobby-slot-text" class="muted">You are Player 1 (Host)</div>
+              <div id="lobby-slot-text" class="muted">You are P1 (Host)</div>
             </div>
             <div class="invite-row">
               <input id="invite-url-input" type="text" readonly />
@@ -189,12 +208,13 @@
       </div>
     </div>
 
-    <!-- Pause Modal -->
+    <!-- Match Pause / Settings Modal -->
     <div id="pause-screen" class="overlay hidden">
       <div class="panel">
         <h2>Match Menu</h2>
         <div class="menu-btns vertical">
           <button id="btn-resume" class="primary-btn">Resume Fight</button>
+          <button id="btn-pause-style" class="secondary-btn">Style: 3D Heroes</button>
           <button id="btn-bgm" class="secondary-btn">Music: ON</button>
           <button id="btn-sound" class="secondary-btn">Fight SFX: ON</button>
           <button id="btn-quality" class="secondary-btn">Graphics: High</button>
@@ -204,11 +224,11 @@
       </div>
     </div>
 
-    <!-- Match End / Rematch Modal -->
+    <!-- Match Victory / Rematch Modal -->
     <div id="end-screen" class="overlay hidden">
       <div class="panel">
         <div id="end-badge" class="badge">MATCH COMPLETE</div>
-        <h2 id="end-title">OFFICER WINS!</h2>
+        <h2 id="end-title">NARUTO WINS!</h2>
         <p id="end-summary"></p>
         <div class="menu-btns">
           <button id="btn-play-again" class="primary-btn">Rematch</button>

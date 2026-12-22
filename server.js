@@ -248,6 +248,10 @@ function serializeRoom(room) {
   };
 }
 
+function heroLabel(id) {
+  return id === 'itachi' ? 'Itachi' : 'Naruto';
+}
+
 function publicRoomsSummary() {
   const list = [];
   for (const room of rooms.values()) {
@@ -259,7 +263,8 @@ function publicRoomsSummary() {
       phase: room.phase,
       count: (p1 ? 1 : 0) + (p2 ? 1 : 0),
       hostName: p1 ? p1.name : 'Host',
-      hostChar: p1 ? p1.charId : 'puffer',
+      hostChar: p1 ? p1.charId : 'naruto',
+      hostHeroLabel: heroLabel(p1?.charId),
     });
   }
   return list;
@@ -336,7 +341,7 @@ function handleWsMessage(client, msg) {
   if (msg.type === 'create_room') {
     leaveCurrentRoom(client);
     const code = makeRoomCode();
-    const charId = msg.charId === 'nehru' ? 'nehru' : 'puffer';
+    const charId = msg.charId === 'itachi' ? 'itachi' : 'naruto';
     const name = String(msg.name || 'Player 1').slice(0, 20);
     const room = {
       code,
@@ -374,10 +379,10 @@ function handleWsMessage(client, msg) {
       return;
     }
     leaveCurrentRoom(client);
-    const hostChar = room.players[1]?.charId || 'puffer';
+    const hostChar = room.players[1]?.charId || 'naruto';
     let charId = msg.charId;
-    if (charId !== 'puffer' && charId !== 'nehru') {
-      charId = hostChar === 'puffer' ? 'nehru' : 'puffer';
+    if (charId !== 'naruto' && charId !== 'itachi') {
+      charId = hostChar === 'naruto' ? 'itachi' : 'naruto';
     }
     const name = String(msg.name || 'Player 2').slice(0, 20);
     room.players[2] = { client, charId, name, rematch: false };
@@ -405,7 +410,7 @@ function handleWsMessage(client, msg) {
   if (msg.type === 'select_char') {
     const p = room.players[client.slot];
     if (!p) return;
-    p.charId = msg.charId === 'nehru' ? 'nehru' : 'puffer';
+    p.charId = msg.charId === 'itachi' ? 'itachi' : 'naruto';
     const rs = serializeRoom(room);
     broadcastRoom(room, { type: 'room_state', roomState: rs });
     broadcastRoomListToLobby();
@@ -582,7 +587,7 @@ server.on('upgrade', (req, socket) => {
 });
 
 server.listen(port, '0.0.0.0', () => {
-  console.log('Edo Street Fighters 3D (Wi-Fi LAN Arena) running on:');
+  console.log('Shadow Arena 3D: Naruto vs Itachi (Wi-Fi 1v1) running on:');
   console.log(`  PC:     http://localhost:${port}/`);
   for (const l of getLanUrls()) {
     console.log(`  Wi-Fi (${l.iface}): ${l.url}/`);

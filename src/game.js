@@ -1,49 +1,63 @@
-/** Three.js 3D Arena Fighting Engine — supports 1P vs CPU AI, Local 2P, and Wi-Fi LAN Multiplayer. */
+/** Shadow Fight 2.5D Three.js Arena Engine — Naruto vs Itachi at DATM Gate (Solo AI & 1v1 Wi-Fi). */
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FightInputController } from './controls.js';
 import { sound } from './sound.js';
 
-const ARCHETYPES = {
-  puffer: {
-    id: 'puffer',
-    name: 'Officer',
-    file: './assets/char_1_puffer.glb',
-    moveSpeed: 3.65,
+const HEROES = {
+  naruto: {
+    id: 'naruto',
+    name: 'Naruto',
+    file: './assets/char_naruto.glb',
+    moveSpeed: 4.15,
+    dashSpeed: 9.2,
     punchDmg: 10,
-    kickDmg: 15,
-    specialDmg: 28,
-    kickRange: 1.72,
-  },
-  nehru: {
-    id: 'nehru',
-    name: 'Magistrate',
-    file: './assets/char_2_nehru_vest.glb',
-    moveSpeed: 3.45,
-    punchDmg: 11,
-    kickDmg: 16,
+    uppercutDmg: 16,
+    kickDmg: 14,
+    lowKickDmg: 12,
+    jumpKickDmg: 16,
     specialDmg: 30,
+    kickRange: 1.72,
+    auraColor: 0x38bdf8,
+    shadowGlow: 0x5c2e00,
+  },
+  itachi: {
+    id: 'itachi',
+    name: 'Itachi',
+    file: './assets/char_itachi.glb',
+    moveSpeed: 3.95,
+    dashSpeed: 8.8,
+    punchDmg: 11,
+    uppercutDmg: 17,
+    kickDmg: 15,
+    lowKickDmg: 13,
+    jumpKickDmg: 17,
+    specialDmg: 32,
     kickRange: 1.84,
+    auraColor: 0xe11d48,
+    shadowGlow: 0x450516,
   },
 };
 
-const ATTACK_SPEC = {
-  punch: { total: 0.42, hitStart: 0.11, hitEnd: 0.25, range: 1.48, chip: 2, superGain: 14, hitStun: 0.24, knock: 1.45, lunge: 0.8, clip: 'Punch' },
-  kick: { total: 0.56, hitStart: 0.16, hitEnd: 0.34, range: 1.76, chip: 3, superGain: 18, hitStun: 0.32, knock: 2.35, lunge: 1.1, clip: 'Kick' },
-  special: { total: 0.78, hitStart: 0.22, hitEnd: 0.48, range: 2.18, chip: 9, superCost: 50, hitStun: 0.48, knock: 4.1, lunge: 5.2, clip: 'Special' },
+const MOVES = {
+  punch: { total: 0.38, hitStart: 0.10, hitEnd: 0.22, range: 1.50, chip: 2, superGain: 13, hitStun: 0.22, knock: 1.4, lunge: 0.9, highOnly: true, clip: 'Punch' },
+  uppercut: { total: 0.50, hitStart: 0.14, hitEnd: 0.30, range: 1.46, chip: 3, superGain: 16, hitStun: 0.34, knock: 1.8, popY: 3.9, lunge: 1.2, highOnly: false, clip: 'Uppercut' },
+  kick: { total: 0.52, hitStart: 0.14, hitEnd: 0.32, range: 1.76, chip: 3, superGain: 16, hitStun: 0.28, knock: 2.3, lunge: 1.1, highOnly: false, clip: 'Kick' },
+  lowkick: { total: 0.48, hitStart: 0.12, hitEnd: 0.28, range: 1.72, chip: 2, superGain: 14, hitStun: 0.26, knock: 1.9, lunge: 1.0, lowOnly: true, clip: 'LowKick' },
+  jumpkick: { total: 0.50, hitStart: 0.08, hitEnd: 0.38, range: 1.78, chip: 4, superGain: 17, hitStun: 0.32, knock: 2.8, lunge: 2.2, highOnly: false, clip: 'JumpKick' },
+  special: { total: 0.76, hitStart: 0.20, hitEnd: 0.48, range: 2.35, chip: 11, superCost: 50, hitStun: 0.48, knock: 4.5, popY: 2.1, lunge: 6.2, highOnly: false, clip: 'Special' },
 };
 
 const ARENA = {
-  minX: -2.10,
-  maxX: 2.10,
-  minZ: -18.2,
-  maxZ: -5.8,
-  p1SpawnZ: -13.8,
-  p2SpawnZ: -9.8,
+  minX: -5.65,
+  maxX: 5.65,
+  laneZ: 0.85,
+  p1SpawnX: -2.15,
+  p2SpawnX: 2.15,
 };
 
-export class EdoFighterGame {
+export class ShadowDuelGame {
   constructor(canvas, ui, net) {
     this.canvas = canvas;
     this.ui = ui;
@@ -51,41 +65,42 @@ export class EdoFighterGame {
     this.input = new FightInputController(ui);
 
     this.gameState = 'loading'; // loading | menu | fighting | paused | ended
-    this.mode = 'ai'; // ai | local | wifi
-    this.mySlot = 1; // in ai/local always 1 controls P1; in wifi can be 1 or 2
+    this.mode = 'solo'; // solo | wifi
+    this.aiDifficulty = 'medium'; // easy | medium | hard
+    this.shadowStyle = '3d'; // '3d' | 'shadow'
+    this.mySlot = 1;
     this.highQuality = true;
 
     this.loader = new GLTFLoader();
     this.glbBuffers = {};
-    this.modelCache = { 1: {}, 2: {} }; // modelCache[slot][charId] -> { root, mixer, actions }
+    this.modelCache = { 1: {}, 2: {} };
 
-    this.fighters = [null, null]; // index 0 = P1, index 1 = P2
+    this.fighters = [null, null];
     this.particles = [];
     this.rings = [];
+    this.stageProps = { coneL: null, coneR: null, tiltL: 0, tiltR: 0 };
 
-    // Round & match state
     this.round = 1;
     this.p1Wins = 0;
     this.p2Wins = 0;
     this.roundTimer = 99;
-    this.roundPhase = 'intro'; // intro | fight | ko_wait | match_over
+    this.roundPhase = 'intro';
     this.phaseTimer = 0;
     this.hitstop = 0;
+    this.koSlowTimer = 0;
     this.shakeAmt = 0;
     this.bannerTimer = 0;
     this.toastTimer = 0;
     this.attackSeq = 0;
     this.seenHitSeqs = new Set();
 
-    // Sync throttles
     this._netSendAcc = 0;
     this._timerBroadcastSec = 99;
     this._aiDecisionTimer = 0;
-    this._aiIntent = { moveX: 0, moveY: 0, blocking: false, punch: false, kick: false, special: false, jump: false };
+    this._aiIntent = { moveX: 0, crouch: false, blocking: false };
 
-    // Camera smoothed state
-    this.camPos = new THREE.Vector3(-2.35, 2.05, -11.8);
-    this.camLook = new THREE.Vector3(0, 1.15, -11.8);
+    this.camPos = new THREE.Vector3(0, 1.85, 7.2);
+    this.camLook = new THREE.Vector3(0, 1.35, -0.5);
 
     this._initRendererAndScene();
     this._bindResize();
@@ -97,51 +112,52 @@ export class EdoFighterGame {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this._applyQuality();
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x9bc4de);
-    this.scene.fog = new THREE.FogExp2(0xb8d4e6, 0.011);
+    this.scene.background = new THREE.Color(0x9bc8e4);
+    this.scene.fog = new THREE.FogExp2(0xcde2f0, 0.012);
 
-    this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 320);
+    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 260);
 
-    const skyGeo = new THREE.SphereGeometry(220, 24, 16);
-    const skyMat = new THREE.ShaderMaterial({
+    const skyGeo = new THREE.SphereGeometry(180, 24, 16);
+    this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color(0x3a7ca5) },
-        horizonColor: { value: new THREE.Color(0xd7ebf5) },
+        topColor: { value: new THREE.Color(0x3478b4) },
+        horizonColor: { value: new THREE.Color(0xdcf0fc) },
       },
       vertexShader: `varying vec3 vWorld; void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vWorld = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
       fragmentShader: `uniform vec3 topColor; uniform vec3 horizonColor; varying vec3 vWorld; void main(){ float h = clamp(normalize(vWorld).y * 1.4, 0.0, 1.0); gl_FragColor = vec4(mix(horizonColor, topColor, pow(h, 0.65)), 1.0); }`,
     });
-    this.scene.add(new THREE.Mesh(skyGeo, skyMat));
+    this.scene.add(new THREE.Mesh(skyGeo, this.skyMat));
 
-    this.scene.add(new THREE.HemisphereLight(0xdff2ff, 0x736350, 0.9));
+    this.hemiLight = new THREE.HemisphereLight(0xe5f4ff, 0x6e6052, 0.95);
+    this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff4e0, 2.3);
-    this.sunLight.position.set(12, 24, 10);
+    this.sunLight = new THREE.DirectionalLight(0xfff5e4, 2.35);
+    this.sunLight.position.set(-9, 16, 11);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 1;
-    this.sunLight.shadow.camera.far = 70;
-    const d = 16;
+    this.sunLight.shadow.camera.far = 55;
+    const d = 14;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
     this.sunLight.shadow.bias = -0.0005;
     this.scene.add(this.sunLight);
-    this.sunLight.target.position.set(0, 0, -11.8);
+    this.sunLight.target.position.set(0, 1.0, 0);
     this.scene.add(this.sunLight.target);
 
-    const fill = new THREE.DirectionalLight(0xc2e2ff, 0.65);
-    fill.position.set(-10, 9, 14);
-    this.scene.add(fill);
+    this.rimLight = new THREE.DirectionalLight(0xc2e2ff, 0.55);
+    this.rimLight.position.set(4, 6, -12);
+    this.scene.add(this.rimLight);
   }
 
   _applyQuality() {
@@ -159,6 +175,44 @@ export class EdoFighterGame {
     this._applyQuality();
   }
 
+  setShadowStyle(style) {
+    this.shadowStyle = style === 'shadow' ? 'shadow' : '3d';
+    const isShadow = this.shadowStyle === 'shadow';
+
+    if (isShadow) {
+      this.skyMat.uniforms.topColor.value.setHex(0x160a24);
+      this.skyMat.uniforms.horizonColor.value.setHex(0xf97316);
+      this.scene.fog.color.setHex(0x2a1428);
+      this.sunLight.intensity = 1.15;
+      this.hemiLight.intensity = 0.45;
+      this.rimLight.color.setHex(0xfb923c);
+      this.rimLight.intensity = 1.85;
+    } else {
+      this.skyMat.uniforms.topColor.value.setHex(0x3478b4);
+      this.skyMat.uniforms.horizonColor.value.setHex(0xdcf0fc);
+      this.scene.fog.color.setHex(0xcde2f0);
+      this.sunLight.intensity = 2.35;
+      this.hemiLight.intensity = 0.95;
+      this.rimLight.color.setHex(0xc2e2ff);
+      this.rimLight.intensity = 0.55;
+    }
+
+    for (const sl of [1, 2]) {
+      for (const entry of Object.values(this.modelCache[sl])) {
+        entry.root.traverse((obj) => {
+          if (obj.isMesh && obj.userData.origMat) {
+            obj.material = isShadow ? obj.userData.shadowMat : obj.userData.origMat;
+          }
+        });
+      }
+    }
+  }
+
+  toggleShadowStyle() {
+    this.setShadowStyle(this.shadowStyle === '3d' ? 'shadow' : '3d');
+    return this.shadowStyle;
+  }
+
   _bindResize() {
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
@@ -173,51 +227,51 @@ export class EdoFighterGame {
       if (this.ui.loadingText) this.ui.loadingText.textContent = msg;
     };
 
-    setProg(15, 'Loading Edo Street Arena stage…');
-    const streetGltf = await this.loader.loadAsync('./assets/edo_street.glb');
-    streetGltf.scene.traverse((obj) => {
+    setProg(18, 'Loading DATM Campus Gate 3D Arena…');
+    const arenaGltf = await this.loader.loadAsync('./assets/datm_arena.glb');
+    arenaGltf.scene.traverse((obj) => {
       if (obj.isMesh) {
-        obj.castShadow = !obj.name.includes('Street_Road') && !obj.name.includes('Mountain');
+        const isGround = obj.name.includes('Street_Asphalt') || obj.name.includes('Checker') || obj.name.includes('Courtyard_Floor');
+        obj.castShadow = !isGround;
         obj.receiveShadow = true;
+        if (obj.name === 'ArenaCone_L') {
+          this.stageProps.coneL = obj;
+          obj.userData.baseRotZ = obj.rotation.z;
+        } else if (obj.name === 'ArenaCone_R') {
+          this.stageProps.coneR = obj;
+          obj.userData.baseRotZ = obj.rotation.z;
+        }
       }
     });
-    this.scene.add(streetGltf.scene);
-    this._addArenaMarkers();
+    this.scene.add(arenaGltf.scene);
+    this._addArenaFloorMarkers();
 
-    setProg(48, 'Loading Officer 54-bone fighter model…');
-    this.glbBuffers.puffer = await (await fetch(ARCHETYPES.puffer.file)).arrayBuffer();
-    await this._ensureSlotModel(1, 'puffer');
+    setProg(52, 'Loading Naruto Uzumaki rigged fighter…');
+    this.glbBuffers.naruto = await (await fetch(HEROES.naruto.file)).arrayBuffer();
+    await this._ensureSlotModel(1, 'naruto');
 
-    setProg(80, 'Loading Magistrate 54-bone fighter model…');
-    this.glbBuffers.nehru = await (await fetch(ARCHETYPES.nehru.file)).arrayBuffer();
-    await this._ensureSlotModel(2, 'nehru');
+    setProg(82, 'Loading Itachi Uchiha rigged fighter…');
+    this.glbBuffers.itachi = await (await fetch(HEROES.itachi.file)).arrayBuffer();
+    await this._ensureSlotModel(2, 'itachi');
 
-    // Showcase attract setup on Title Screen
-    await this.setupMatchFighters('puffer', 'nehru');
+    await this.setupMatchFighters('naruto', 'itachi');
     this.gameState = 'menu';
     setProg(100, 'Ready!');
     this.ui.loadingScreen.classList.add('hidden');
     this.ui.menuScreen.classList.remove('hidden');
+    this._snapCameraImmediate();
     this._animate();
   }
 
-  _addArenaMarkers() {
-    // Subtle glowing boundary lines across street edges & player floor rings
-    const lineMat = new THREE.MeshBasicMaterial({ color: 0xf5b942, transparent: true, opacity: 0.42 });
-    for (const zEdge of [ARENA.minZ, ARENA.maxZ]) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.015, 0.07), lineMat);
-      strip.position.set(0, 0.015, zEdge);
-      this.scene.add(strip);
-    }
-
-    const ringGeo = new THREE.RingGeometry(0.36, 0.44, 28);
+  _addArenaFloorMarkers() {
+    const ringGeo = new THREE.RingGeometry(0.42, 0.50, 28);
     ringGeo.rotateX(-Math.PI / 2);
     this.rings = [
-      new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72, side: THREE.DoubleSide })),
-      new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.72, side: THREE.DoubleSide })),
+      new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.72, side: THREE.DoubleSide })),
+      new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xe11d48, transparent: true, opacity: 0.72, side: THREE.DoubleSide })),
     ];
     this.rings.forEach((r) => {
-      r.visible = false;
+      r.visible = true;
       this.scene.add(r);
     });
   }
@@ -227,11 +281,26 @@ export class EdoFighterGame {
     const buf = this.glbBuffers[charId];
     const gltf = await this.loader.parseAsync(buf.slice(0), './assets/');
     const root = gltf.scene;
+    const cfg = HEROES[charId];
+
+    const shadowMat = new THREE.MeshStandardMaterial({
+      color: 0x05050a,
+      roughness: 0.92,
+      metalness: 0.08,
+      emissive: cfg.shadowGlow,
+      emissiveIntensity: 0.65,
+    });
+
     root.traverse((obj) => {
       if (obj.isMesh) {
         obj.castShadow = true;
         obj.receiveShadow = true;
         obj.frustumCulled = false;
+        obj.userData.origMat = obj.material;
+        obj.userData.shadowMat = shadowMat;
+        if (this.shadowStyle === 'shadow') {
+          obj.material = shadowMat;
+        }
       }
     });
     root.visible = false;
@@ -239,10 +308,11 @@ export class EdoFighterGame {
 
     const mixer = new THREE.AnimationMixer(root);
     const actions = {};
+    const oneShotClips = new Set(['Jump', 'JumpKick', 'Dash', 'LowKick', 'Punch', 'Uppercut', 'Kick', 'Special', 'Hit', 'KO']);
     for (const clip of gltf.animations) {
       const key = clip.name.split('_').pop();
       const act = mixer.clipAction(clip);
-      if (['Jump', 'Wave', 'Punch', 'Kick', 'Special', 'Hit', 'KO'].includes(key)) {
+      if (oneShotClips.has(key)) {
         act.setLoop(THREE.LoopOnce, 1);
         act.clampWhenFinished = true;
       } else {
@@ -260,22 +330,24 @@ export class EdoFighterGame {
     return {
       slot,
       charId,
-      cfg: ARCHETYPES[charId],
+      cfg: HEROES[charId],
       model,
-      pos: new THREE.Vector3(0, 0, slot === 1 ? ARENA.p1SpawnZ : ARENA.p2SpawnZ),
+      pos: new THREE.Vector3(slot === 1 ? ARENA.p1SpawnX : ARENA.p2SpawnX, 0, ARENA.laneZ),
       vel: new THREE.Vector3(),
-      yaw: slot === 1 ? 0 : Math.PI,
+      yaw: slot === 1 ? Math.PI * 0.44 : -Math.PI * 0.44,
       hp: 100,
       maxHp: 100,
       superMeter: 25,
       onGround: true,
+      crouch: false,
       blocking: false,
-      state: 'idle', // idle | punch | kick | special | hit | ko | victory
+      state: 'idle', // idle | dash | punch | uppercut | kick | lowkick | jumpkick | special | hit | ko | victory
       stateTime: 0,
       attackType: null,
       attackDidHit: false,
       attackSeq: 0,
       hitStun: 0,
+      dashTimer: 0,
       comboCount: 0,
       comboResetTimer: 0,
       curClip: null,
@@ -283,7 +355,6 @@ export class EdoFighterGame {
   }
 
   async setupMatchFighters(p1CharId, p2CharId) {
-    // Hide all cached models first
     for (const sl of [1, 2]) {
       for (const m of Object.values(this.modelCache[sl])) {
         m.root.visible = false;
@@ -303,10 +374,11 @@ export class EdoFighterGame {
     const [f1, f2] = this.fighters;
     if (!f1 || !f2) return;
 
-    f1.pos.set(0, 0, ARENA.p1SpawnZ);
+    f1.pos.set(ARENA.p1SpawnX, 0, ARENA.laneZ);
     f1.vel.set(0, 0, 0);
-    f1.yaw = 0;
+    f1.yaw = Math.PI * 0.44;
     f1.hp = f1.maxHp;
+    f1.crouch = false;
     f1.blocking = false;
     f1.state = 'idle';
     f1.stateTime = 0;
@@ -315,10 +387,11 @@ export class EdoFighterGame {
     f1.hitStun = 0;
     f1.comboCount = 0;
 
-    f2.pos.set(0, 0, ARENA.p2SpawnZ);
+    f2.pos.set(ARENA.p2SpawnX, 0, ARENA.laneZ);
     f2.vel.set(0, 0, 0);
-    f2.yaw = Math.PI;
+    f2.yaw = -Math.PI * 0.44;
     f2.hp = f2.maxHp;
+    f2.crouch = false;
     f2.blocking = false;
     f2.state = 'idle';
     f2.stateTime = 0;
@@ -332,21 +405,18 @@ export class EdoFighterGame {
       f.model.root.rotation.y = f.yaw;
       this._playClip(f, 'FightIdle', 0.05);
     }
-
-    if (this.rings.length === 2) {
-      this.rings[0].visible = true;
-      this.rings[1].visible = true;
-    }
+    this.koSlowTimer = 0;
+    this.hitstop = 0;
     this.seenHitSeqs.clear();
   }
 
-  async startMatch({ mode, p1Char, p2Char, mySlot = 1 }) {
-    this.mode = mode;
+  async startMatch({ mode, p1Char, p2Char, mySlot = 1, aiDifficulty = 'medium' }) {
+    this.mode = mode === 'wifi' ? 'wifi' : 'solo';
+    this.aiDifficulty = aiDifficulty;
     this.mySlot = mySlot;
     this.round = 1;
     this.p1Wins = 0;
     this.p2Wins = 0;
-    this.hitstop = 0;
     this.shakeAmt = 0;
     this.input.clearEdges();
 
@@ -362,14 +432,10 @@ export class EdoFighterGame {
     this.ui.hud.classList.remove('hidden');
 
     if (this.ui.hudNetPill) {
-      this.ui.hudNetPill.classList.toggle('hidden', mode !== 'wifi');
+      this.ui.hudNetPill.classList.toggle('hidden', this.mode !== 'wifi');
     }
     if (this.ui.pcHints) {
       this.ui.pcHints.classList.toggle('hidden', this.input.touchVisible);
-      this.ui.pcHints.innerHTML =
-        mode === 'local'
-          ? '<span><strong>P1:</strong> WASD · Punch <kbd>J</kbd> · Kick <kbd>K</kbd> · Special <kbd>L</kbd> · Block <kbd>F</kbd> · Jump <kbd>Space</kbd></span><span><strong>P2:</strong> Arrows · Punch <kbd>U</kbd> · Kick <kbd>I</kbd> · Special <kbd>O</kbd> · Block <kbd>Shift</kbd> · Jump <kbd>Enter</kbd></span>'
-          : '<span>Move: <kbd>WASD</kbd>/<kbd>Arrows</kbd></span><span>Punch: <kbd>J</kbd></span><span>Kick: <kbd>K</kbd></span><span>Special (50%+): <kbd>L</kbd></span><span>Block: <kbd>Shift</kbd>/<kbd>F</kbd></span><span>Jump: <kbd>Space</kbd></span>';
     }
 
     this._beginRound(1);
@@ -382,10 +448,10 @@ export class EdoFighterGame {
     this.roundTimer = 99;
     this._timerBroadcastSec = 99;
     this.roundPhase = 'intro';
-    this.phaseTimer = 1.35;
+    this.phaseTimer = 1.3;
     this._resetRoundPositions();
     this._snapCameraImmediate();
-    this.showBanner(`ROUND ${r}`, 1.2);
+    this.showBanner(`ROUND ${r}`, 1.15);
     sound.playRoundStart();
   }
 
@@ -398,35 +464,36 @@ export class EdoFighterGame {
     }
     if (this.ui.p2Name) {
       let tag = '';
-      if (this.mode === 'ai') tag = ' (CPU)';
+      if (this.mode === 'solo') tag = ' (AI)';
       else if (this.mode === 'wifi' && this.mySlot === 2) tag = ' (YOU)';
       this.ui.p2Name.textContent = `P2 · ${f2.cfg.name.toUpperCase()}${tag}`;
     }
   }
 
-  _playClip(fighter, name, fade = 0.12) {
+  _playClip(fighter, name, fade = 0.10) {
     const acts = fighter.model.actions;
     const next = acts[name] || acts.FightIdle || acts.Idle;
     if (!next) return;
-    const isOneShot = ['Punch', 'Kick', 'Special', 'Hit', 'KO', 'Jump', 'Wave'].includes(name);
+    const isOneShot = ['Jump', 'JumpKick', 'Dash', 'LowKick', 'Punch', 'Uppercut', 'Kick', 'Special', 'Hit', 'KO'].includes(name);
     if (fighter.curClip === name && !isOneShot) return;
 
     const prev = fighter.curClip ? acts[fighter.curClip] : null;
-    next.reset().setEffectiveTimeScale(name === 'Walk' || name === 'Run' ? 1.15 : 1.0).setEffectiveWeight(1.0).play();
+    const speed = name === 'Walk' || name === 'Run' ? 1.2 : name === 'Dash' ? 1.35 : 1.0;
+    next.reset().setEffectiveTimeScale(speed).setEffectiveWeight(1.0).play();
     if (prev && prev !== next) {
       prev.crossFadeTo(next, fade, true);
     }
     fighter.curClip = name;
   }
 
-  showBanner(msg, dur = 1.3) {
+  showBanner(msg, dur = 1.2) {
     if (!this.ui.centerBanner) return;
     this.ui.centerBanner.textContent = msg;
     this.ui.centerBanner.classList.remove('hidden');
     this.bannerTimer = dur;
   }
 
-  showToast(msg, dur = 2.0) {
+  showToast(msg, dur = 1.8) {
     if (!this.ui.toastMsg) return;
     this.ui.toastMsg.textContent = msg;
     this.ui.toastMsg.classList.remove('hidden');
@@ -455,7 +522,7 @@ export class EdoFighterGame {
   }
 
   // -------------------------------------------------------------------------
-  // Wi-Fi Network Handlers
+  // Wi-Fi 1v1 Sync
   // -------------------------------------------------------------------------
   _bindNetworkEvents() {
     this.net.on('state', (msg) => {
@@ -466,16 +533,14 @@ export class EdoFighterGame {
       rf.netTarget = {
         x: Number(msg.x),
         y: Number(msg.y),
-        z: Number(msg.z),
         yaw: Number(msg.yaw),
-        vx: Number(msg.vx || 0),
-        vz: Number(msg.vz || 0),
         hp: Number(msg.hp),
         superMeter: Number(msg.sup),
         blocking: Boolean(msg.blk),
+        crouch: Boolean(msg.cr),
         state: msg.st || 'idle',
+        attackType: msg.st && MOVES[msg.st] ? msg.st : null,
         clip: msg.anim || 'FightIdle',
-        ts: performance.now(),
       };
       if (rf.curClip !== rf.netTarget.clip) {
         this._playClip(rf, rf.netTarget.clip, 0.08);
@@ -483,7 +548,8 @@ export class EdoFighterGame {
       if (msg.atkSeq && msg.atkSeq !== rf.lastRemoteAtkSeq) {
         rf.lastRemoteAtkSeq = msg.atkSeq;
         if (msg.atkKind === 'special') sound.playSpecialCast();
-        else if (msg.atkKind) sound.playWhoosh(msg.atkKind === 'kick');
+        else if (msg.atkKind === 'dash') sound.playDash();
+        else if (msg.atkKind) sound.playWhoosh(msg.atkKind === 'kick' || msg.atkKind === 'jumpkick');
       }
     });
 
@@ -495,7 +561,28 @@ export class EdoFighterGame {
       this.seenHitSeqs.add(msg.seq);
 
       const attacker = this.fighters[msg.fromSlot - 1];
-      const res = this._applyDamageLocal(me, attacker, msg.attackType, msg.dmg, msg.chip, msg.knock, msg.hitStun);
+
+      // Simultaneous Shadow Fight CLASH check!
+      if (attacker && me.attackType && MOVES[me.attackType] && !me.attackDidHit) {
+        me.attackDidHit = true;
+        me.vel.x = Math.sign(me.pos.x - attacker.pos.x || 1) * 3.8;
+        this._spawnSparks(new THREE.Vector3((me.pos.x + attacker.pos.x) * 0.5, 1.25, ARENA.laneZ), 0xfef08a, 22);
+        sound.playClash();
+        this.showBanner('CLASH!', 0.7);
+        this.net.send({
+          type: 'damage_ack',
+          seq: msg.seq,
+          clash: true,
+          victimSlot: this.mySlot,
+          attackerSlot: msg.fromSlot,
+          newHp: me.hp,
+          newSuper: Math.min(100, me.superMeter + 8),
+          attackerSuper: Math.min(100, attacker.superMeter + 8),
+        });
+        return;
+      }
+
+      const res = this._applyDamageLocal(me, attacker, msg.attackType, msg.dmg, msg.chip, msg.knock, msg.popY || 0, msg.hitStun);
       this.net.send({
         type: 'damage_ack',
         seq: msg.seq,
@@ -505,8 +592,7 @@ export class EdoFighterGame {
         newSuper: me.superMeter,
         attackerSuper: attacker ? Math.min(100, attacker.superMeter + (res.blocked ? 5 : 14)) : 0,
         blocked: res.blocked,
-        knockX: res.knockX,
-        knockZ: res.knockZ,
+        wallSlam: res.wallSlam,
         ko: me.hp <= 0,
         attackType: msg.attackType,
       });
@@ -527,7 +613,18 @@ export class EdoFighterGame {
       const attacker = this.fighters[msg.attackerSlot - 1];
       if (!victim) return;
 
-      // Update visuals & meters on the sender's screen
+      if (msg.clash) {
+        victim.superMeter = msg.newSuper;
+        if (attacker) {
+          attacker.superMeter = msg.attackerSuper;
+          attacker.vel.x = Math.sign(attacker.pos.x - victim.pos.x || -1) * 3.8;
+        }
+        this._spawnSparks(new THREE.Vector3((victim.pos.x + (attacker?.pos.x || 0)) * 0.5, 1.25, ARENA.laneZ), 0xfef08a, 22);
+        sound.playClash();
+        this.showBanner('CLASH!', 0.7);
+        return;
+      }
+
       victim.hp = msg.newHp;
       victim.superMeter = msg.newSuper;
       if (attacker) {
@@ -537,18 +634,26 @@ export class EdoFighterGame {
         if (!msg.blocked && attacker.comboCount >= 2) sound.playCombo(attacker.comboCount);
       }
 
-      const impact = new THREE.Vector3(victim.pos.x, 1.25, victim.pos.z);
-      this._spawnSparks(impact, msg.blocked ? 0x38bdf8 : msg.attackType === 'special' ? 0xf59e0b : 0xfde047, msg.blocked ? 10 : 18);
+      const impact = new THREE.Vector3(victim.pos.x, 1.2, ARENA.laneZ);
+      const colHex = msg.blocked ? 0x38bdf8 : msg.attackType === 'special' ? attacker?.cfg.auraColor || 0xf59e0b : 0xfde047;
+      this._spawnSparks(impact, colHex, msg.blocked ? 10 : 20);
       if (msg.blocked) sound.playBlock();
       else if (msg.attackType === 'special') sound.playSpecialHit();
-      else if (msg.attackType === 'kick') sound.playKickHit();
+      else if (msg.attackType === 'uppercut') sound.playUppercutHit();
+      else if (msg.attackType === 'kick' || msg.attackType === 'lowkick' || msg.attackType === 'jumpkick') sound.playKickHit();
       else sound.playPunchHit();
 
+      if (msg.wallSlam) {
+        this.showToast('WALL SLAM!', 1.2);
+        sound.playWallSlam();
+      }
+
       this.hitstop = msg.attackType === 'special' ? 0.08 : 0.04;
-      this.shakeAmt = msg.attackType === 'special' ? 0.22 : 0.09;
+      this.shakeAmt = msg.attackType === 'special' ? 0.24 : 0.09;
 
       if (msg.ko) {
         victim.state = 'ko';
+        this.koSlowTimer = 0.88;
         this._playClip(victim, 'KO', 0.06);
         sound.playKO();
         if (this.mySlot === 1) {
@@ -556,7 +661,7 @@ export class EdoFighterGame {
         }
       } else if (!msg.blocked) {
         victim.state = 'hit';
-        victim.hitStun = 0.28;
+        victim.hitStun = 0.26;
         this._playClip(victim, 'Hit', 0.05);
       }
     });
@@ -571,7 +676,7 @@ export class EdoFighterGame {
         this._beginRound(this.round);
       } else if (msg.event === 'fight_go') {
         this.roundPhase = 'fight';
-        this.showBanner('FIGHT!', 0.9);
+        this.showBanner('FIGHT!', 0.85);
         sound.playFightGo();
       } else if (msg.event === 'round_over') {
         this.roundPhase = 'ko_wait';
@@ -590,24 +695,44 @@ export class EdoFighterGame {
   }
 
   // -------------------------------------------------------------------------
-  // Combat Logic
+  // Combat Logic (Shadow Fight Moveset, Clashes, Ducking, Wall Slam)
   // -------------------------------------------------------------------------
+  _startDash(fighter, dirX) {
+    if (fighter.state !== 'idle' || !fighter.onGround || dirX === 0) return;
+    fighter.state = 'dash';
+    fighter.stateTime = 0;
+    fighter.dashTimer = 0.22;
+    fighter.blocking = false;
+    fighter.crouch = false;
+    fighter.vel.x = dirX * fighter.cfg.dashSpeed;
+    fighter.attackSeq = ++this.attackSeq;
+    sound.playDash();
+    this._playClip(fighter, 'Dash', 0.05);
+    this._spawnSparks(new THREE.Vector3(fighter.pos.x, 0.15, ARENA.laneZ), 0xe2e8f0, 8);
+    if (this.mode === 'wifi' && fighter.slot === this.mySlot) {
+      this._sendMyNetState(true, 'dash');
+    }
+  }
+
   _startAttack(fighter, kind) {
-    if (fighter.state !== 'idle' || !fighter.onGround) return false;
-    if (kind === 'special' && fighter.superMeter < ATTACK_SPEC.special.superCost) {
+    const canAirKick = kind === 'jumpkick' && !fighter.onGround && fighter.state === 'idle';
+    if (!canAirKick && (fighter.state !== 'idle' || !fighter.onGround)) return false;
+
+    const spec = MOVES[kind];
+    if (!spec) return false;
+    if (kind === 'special' && fighter.superMeter < spec.superCost) {
       if (fighter.slot === this.mySlot || this.mode !== 'wifi') {
-        this.showToast('Need 50% SUPER meter!', 1.2);
+        this.showToast('Need 50% SHADOW energy!', 1.2);
       }
       return false;
     }
 
-    const spec = ATTACK_SPEC[kind];
     if (kind === 'special') {
       fighter.superMeter -= spec.superCost;
       sound.playSpecialCast();
-      this._spawnSparks(new THREE.Vector3(fighter.pos.x, 1.1, fighter.pos.z), 0xff9f1c, 14);
+      this._spawnSparks(new THREE.Vector3(fighter.pos.x, 1.1, ARENA.laneZ), fighter.cfg.auraColor, 18);
     } else {
-      sound.playWhoosh(kind === 'kick');
+      sound.playWhoosh(kind === 'kick' || kind === 'jumpkick' || kind === 'uppercut');
     }
 
     fighter.state = kind;
@@ -615,52 +740,66 @@ export class EdoFighterGame {
     fighter.attackType = kind;
     fighter.attackDidHit = false;
     fighter.blocking = false;
+    fighter.crouch = false;
     fighter.attackSeq = ++this.attackSeq;
 
-    this._playClip(fighter, spec.clip, 0.06);
+    this._playClip(fighter, spec.clip, 0.05);
     if (this.mode === 'wifi' && fighter.slot === this.mySlot) {
-      this._sendMyNetState(true);
+      this._sendMyNetState(true, kind);
     }
     return true;
   }
 
-  _applyDamageLocal(victim, attacker, kind, dmg, chip, knock, hitStun) {
-    let isBlocking = victim.blocking && victim.state === 'idle' && victim.onGround;
-    if (isBlocking && attacker) {
-      const toAtk = new THREE.Vector3(attacker.pos.x - victim.pos.x, 0, attacker.pos.z - victim.pos.z).normalize();
-      const vicFwd = new THREE.Vector3(Math.sin(victim.yaw), 0, Math.cos(victim.yaw));
-      if (vicFwd.dot(toAtk) < -0.15) isBlocking = false; // hit from behind
-    }
+  _getMoveDamage(fighter, kind) {
+    const c = fighter.cfg;
+    if (kind === 'punch') return c.punchDmg;
+    if (kind === 'uppercut') return c.uppercutDmg;
+    if (kind === 'kick') return c.kickDmg;
+    if (kind === 'lowkick') return c.lowKickDmg;
+    if (kind === 'jumpkick') return c.jumpKickDmg;
+    return c.specialDmg;
+  }
 
-    const actualDmg = isBlocking ? chip : dmg;
+  _applyDamageLocal(victim, attacker, kind, dmg, chip, knock, popY, hitStun) {
+    // Shadow Fight style: explicit Block button OR walking backward while upright blocks mid/high strikes (LowKick sweeps beat upright block!)
+    const isBlocked = victim.blocking && victim.state === 'idle' && victim.onGround && !(kind === 'lowkick' && !victim.crouch);
+    const actualDmg = isBlocked ? chip : dmg;
     victim.hp = Math.max(0, victim.hp - actualDmg);
-    victim.superMeter = Math.min(100, victim.superMeter + (isBlocking ? 10 : 8));
+    victim.superMeter = Math.min(100, victim.superMeter + (isBlocked ? 10 : 8));
 
-    let knockDirX = 0;
-    let knockDirZ = 1;
-    if (attacker) {
-      const dx = victim.pos.x - attacker.pos.x;
-      const dz = victim.pos.z - attacker.pos.z;
-      const len = Math.hypot(dx, dz) || 1;
-      knockDirX = dx / len;
-      knockDirZ = dz / len;
+    const knockSign = attacker ? Math.sign(victim.pos.x - attacker.pos.x) || 1 : 1;
+    const kScale = isBlocked ? 0.45 : 1.0;
+    victim.vel.x = knockSign * knock * kScale;
+    if (!isBlocked && popY > 0) {
+      victim.vel.y = Math.max(victim.vel.y, popY);
+      victim.onGround = false;
     }
 
-    const kScale = isBlocking ? 0.45 : 1.0;
-    victim.vel.x = knockDirX * knock * kScale;
-    victim.vel.z = knockDirZ * knock * kScale;
+    // Check Interactive Arena Wall Slam against DATM boundary cones!
+    let wallSlam = false;
+    if (!isBlocked && (victim.pos.x + victim.vel.x * 0.16 <= ARENA.minX + 0.15 || victim.pos.x + victim.vel.x * 0.16 >= ARENA.maxX - 0.15)) {
+      wallSlam = true;
+      victim.hp = Math.max(0, victim.hp - 5);
+      victim.vel.x = -knockSign * 2.4;
+      if (victim.pos.x < 0) this.stageProps.tiltL = -0.55;
+      else this.stageProps.tiltR = 0.55;
+      sound.playWallSlam();
+      this._spawnSparks(new THREE.Vector3(victim.pos.x, 0.85, ARENA.laneZ), 0xf97316, 14);
+      this.showToast('WALL SLAM! +5', 1.1);
+    }
 
-    const impactPos = new THREE.Vector3(victim.pos.x, 1.25, victim.pos.z);
-    this._spawnSparks(impactPos, isBlocking ? 0x38bdf8 : kind === 'special' ? 0xff7b00 : 0xfde047, isBlocking ? 10 : 18);
+    const impactColor = isBlocked ? 0x38bdf8 : kind === 'special' ? attacker?.cfg.auraColor || 0xf59e0b : 0xfde047;
+    this._spawnSparks(new THREE.Vector3(victim.pos.x, victim.crouch ? 0.72 : 1.22, ARENA.laneZ), impactColor, isBlocked ? 10 : 20);
 
     if (victim.hp <= 0) {
       victim.state = 'ko';
       victim.hitStun = 99;
+      this.koSlowTimer = 0.88;
       this._playClip(victim, 'KO', 0.06);
       sound.playKO();
-      this.hitstop = 0.12;
-      this.shakeAmt = 0.30;
-    } else if (isBlocking) {
+      this.hitstop = 0.11;
+      this.shakeAmt = 0.28;
+    } else if (isBlocked) {
       sound.playBlock();
       this.hitstop = 0.03;
       this.shakeAmt = 0.04;
@@ -670,43 +809,40 @@ export class EdoFighterGame {
       victim.hitStun = hitStun;
       this._playClip(victim, 'Hit', 0.05);
       if (kind === 'special') sound.playSpecialHit();
-      else if (kind === 'kick') sound.playKickHit();
+      else if (kind === 'uppercut') sound.playUppercutHit();
+      else if (kind === 'kick' || kind === 'lowkick' || kind === 'jumpkick') sound.playKickHit();
       else sound.playPunchHit();
       this.hitstop = kind === 'special' ? 0.085 : 0.045;
       this.shakeAmt = kind === 'special' ? 0.24 : 0.10;
     }
 
-    return { blocked: isBlocking, knockX: victim.vel.x, knockZ: victim.vel.z };
+    return { blocked: isBlocked, wallSlam };
   }
 
   _checkAttackHit(attacker, defender) {
     if (!attacker.attackType || attacker.attackDidHit) return;
-    const spec = ATTACK_SPEC[attacker.attackType];
-    if (attacker.stateTime < spec.hitStart || attacker.stateTime > spec.hitEnd) return;
+    const spec = MOVES[attacker.attackType];
+    if (!spec || attacker.stateTime < spec.hitStart || attacker.stateTime > spec.hitEnd) return;
 
     const maxRange = attacker.attackType === 'kick' ? attacker.cfg.kickRange : spec.range;
     const dx = defender.pos.x - attacker.pos.x;
-    const dz = defender.pos.z - attacker.pos.z;
-    const dist = Math.hypot(dx, dz);
+    const dist = Math.abs(dx);
     const dy = Math.abs(defender.pos.y - attacker.pos.y);
-    if (dist > maxRange || dy > 1.2) return;
+    if (dist > maxRange || dy > 1.25) return;
 
-    const fwdX = Math.sin(attacker.yaw);
-    const fwdZ = Math.cos(attacker.yaw);
-    const dot = (dx * fwdX + dz * fwdZ) / (dist || 1);
-    if (dot < 0.28) return;
+    // Facing check along X
+    const facingSign = attacker.yaw >= 0 ? 1 : -1;
+    if (dx * facingSign < -0.15) return;
+
+    // High Punch whiffs cleanly if opponent crouches low!
+    if (spec.highOnly && defender.crouch && defender.onGround) return;
+    // Low Sweep misses airborne jumping opponent!
+    if (spec.lowOnly && defender.pos.y > 0.35) return;
 
     attacker.attackDidHit = true;
-
-    const dmg =
-      attacker.attackType === 'punch'
-        ? attacker.cfg.punchDmg
-        : attacker.attackType === 'kick'
-        ? attacker.cfg.kickDmg
-        : attacker.cfg.specialDmg;
+    const dmg = this._getMoveDamage(attacker, attacker.attackType);
 
     if (this.mode === 'wifi') {
-      // Attacker initiates hit_attempt over Wi-Fi; Defender confirms block/hp authoritatively
       this.net.send({
         type: 'hit_attempt',
         targetSlot: defender.slot,
@@ -715,14 +851,27 @@ export class EdoFighterGame {
         dmg,
         chip: spec.chip,
         knock: spec.knock,
+        popY: spec.popY || 0,
         hitStun: spec.hitStun,
       });
       return;
     }
 
-    // Local (AI or Local 2P) immediate resolution
-    const res = this._applyDamageLocal(defender, attacker, attacker.attackType, dmg, spec.chip, spec.knock, spec.hitStun);
-    attacker.superMeter = Math.min(100, attacker.superMeter + (spec.superGain || 6));
+    // Simultaneous Clash in Solo!
+    if (defender.attackType && MOVES[defender.attackType] && !defender.attackDidHit && defender.stateTime >= MOVES[defender.attackType].hitStart * 0.6) {
+      defender.attackDidHit = true;
+      attacker.vel.x = -facingSign * 3.8;
+      defender.vel.x = facingSign * 3.8;
+      attacker.superMeter = Math.min(100, attacker.superMeter + 8);
+      defender.superMeter = Math.min(100, defender.superMeter + 8);
+      this._spawnSparks(new THREE.Vector3((attacker.pos.x + defender.pos.x) * 0.5, 1.25, ARENA.laneZ), 0xfef08a, 24);
+      sound.playClash();
+      this.showBanner('CLASH!', 0.7);
+      return;
+    }
+
+    const res = this._applyDamageLocal(defender, attacker, attacker.attackType, dmg, spec.chip, spec.knock, spec.popY || 0, spec.hitStun);
+    attacker.superMeter = Math.min(100, attacker.superMeter + (spec.superGain || 8));
     if (!res.blocked) {
       attacker.comboCount += 1;
       attacker.comboResetTimer = 1.4;
@@ -739,7 +888,7 @@ export class EdoFighterGame {
   _triggerRoundKO(winnerSlot, reason = 'K.O.!') {
     if (this.roundPhase !== 'fight') return;
     this.roundPhase = 'ko_wait';
-    this.phaseTimer = 2.4;
+    this.phaseTimer = 2.5;
     if (winnerSlot === 1) this.p1Wins += 1;
     else this.p2Wins += 1;
 
@@ -779,12 +928,12 @@ export class EdoFighterGame {
     const winner = this.fighters[winnerSlot - 1];
     const wName = winner ? winner.cfg.name.toUpperCase() : `PLAYER ${winnerSlot}`;
     if (this.ui.endBadge) this.ui.endBadge.textContent = `MATCH COMPLETE · ${this.p1Wins} - ${this.p2Wins}`;
-    if (this.ui.endTitle) this.ui.endTitle.textContent = `P${winnerSlot} ${wName} WINS!`;
+    if (this.ui.endTitle) this.ui.endTitle.textContent = `P${winnerSlot} · ${wName} WINS!`;
     if (this.ui.endSummary) {
       this.ui.endSummary.textContent =
         this.mode === 'wifi'
-          ? 'Both fighters can tap Rematch to fight again on Wi-Fi!'
-          : 'Victory in the Edo Lantern Street Arena!';
+          ? 'Both fighters can tap Rematch to fight again over Wi-Fi!'
+          : 'Shadow Fight Victory at the DATM Campus Gate Arena!';
     }
     if (this.ui.btnPlayAgain) {
       this.ui.btnPlayAgain.disabled = false;
@@ -794,115 +943,142 @@ export class EdoFighterGame {
   }
 
   // -------------------------------------------------------------------------
-  // CPU AI Opponent Logic
+  // Tactical Shadow Fight AI (Easy / Medium / Shadow Kage)
   // -------------------------------------------------------------------------
   _getAiInput(dt, ai, player) {
     this._aiDecisionTimer -= dt;
     const dx = player.pos.x - ai.pos.x;
-    const dz = player.pos.z - ai.pos.z;
-    const dist = Math.hypot(dx, dz);
+    const dist = Math.abs(dx);
+    const dir = Math.sign(dx) || -1;
 
-    // Clear one-frame attack edges first
     const out = {
       moveX: this._aiIntent.moveX,
-      moveY: this._aiIntent.moveY,
+      crouch: this._aiIntent.crouch,
       blocking: this._aiIntent.blocking,
       punch: false,
       kick: false,
       special: false,
       jump: false,
+      dashDir: 0,
     };
 
     if (this._aiDecisionTimer > 0) return out;
-    this._aiDecisionTimer = 0.18 + Math.random() * 0.20;
+    const diffCfg =
+      this.aiDifficulty === 'hard'
+        ? { react: 0.14, guardProb: 0.65, aggro: 0.72 }
+        : this.aiDifficulty === 'easy'
+        ? { react: 0.34, guardProb: 0.25, aggro: 0.35 }
+        : { react: 0.22, guardProb: 0.45, aggro: 0.52 };
 
-    // Camera-aligned input mapping not needed if we steer directly for AI: convert world wish to camera basis!
-    const playerAttacking = player.state === 'punch' || player.state === 'kick' || player.state === 'special';
-    if (playerAttacking && dist < 2.15 && Math.random() < 0.45) {
-      this._aiIntent.blocking = true;
-      this._aiIntent.moveX = 0;
-      this._aiIntent.moveY = 0;
-      return { ...this._aiIntent, punch: false, kick: false, special: false, jump: false };
-    }
+    this._aiDecisionTimer = diffCfg.react + Math.random() * 0.12;
+    this._aiIntent.crouch = false;
     this._aiIntent.blocking = false;
 
-    if (dist <= 1.95 && ai.superMeter >= 50 && Math.random() < 0.35) {
+    const playerAtk = player.attackType;
+    if (playerAtk && dist < 2.25 && Math.random() < diffCfg.guardProb) {
+      if (playerAtk === 'punch' && Math.random() < 0.45) {
+        this._aiIntent.crouch = true;
+        out.crouch = true;
+        if (Math.random() < 0.55) out.kick = true; // Duck + Low Sweep counter!
+      } else {
+        this._aiIntent.blocking = true;
+        out.blocking = true;
+      }
+      this._aiIntent.moveX = 0;
+      return out;
+    }
+
+    if (dist > 3.1 && Math.random() < 0.38) {
+      out.dashDir = dir;
+    } else if (dist > 1.75) {
+      this._aiIntent.moveX = dir;
+      out.moveX = dir;
+      if (dist < 2.6 && Math.random() < 0.18) {
+        out.jump = true;
+      }
+    } else if (!ai.onGround && dist < 2.0 && Math.random() < 0.65) {
+      out.kick = true; // Jump Kick!
+    } else if (dist <= 2.1 && ai.superMeter >= 50 && Math.random() < diffCfg.aggro * 0.55) {
       out.special = true;
-    } else if (dist <= 1.42 && Math.random() < 0.55) {
-      out.punch = true;
-    } else if (dist <= 1.78 && Math.random() < 0.45) {
-      out.kick = true;
-    }
-
-    // Approach or strafe
-    if (dist > 1.55) {
-      this._aiIntent.worldDirX = dx / (dist || 1);
-      this._aiIntent.worldDirZ = dz / (dist || 1);
-      this._aiIntent.strafe = (Math.random() - 0.5) * 0.45;
-    } else if (dist < 0.95) {
-      this._aiIntent.worldDirX = -dx / (dist || 1);
-      this._aiIntent.worldDirZ = -dz / (dist || 1);
-      this._aiIntent.strafe = (Math.random() - 0.5) * 0.8;
+    } else if (dist <= 1.7 && Math.random() < diffCfg.aggro) {
+      const r = Math.random();
+      if (r < 0.32) out.punch = true;
+      else if (r < 0.58) out.kick = true;
+      else if (r < 0.80) {
+        out.crouch = true;
+        out.kick = true; // Low Sweep!
+      } else {
+        out.crouch = true;
+        out.punch = true; // Uppercut!
+      }
+      this._aiIntent.moveX = 0;
     } else {
-      this._aiIntent.worldDirX = 0;
-      this._aiIntent.worldDirZ = 0;
-      this._aiIntent.strafe = Math.random() < 0.5 ? -0.65 : 0.65;
+      this._aiIntent.moveX = Math.random() < 0.5 ? -dir : 0;
+      out.moveX = this._aiIntent.moveX;
     }
 
-    out.worldOverride = {
-      wx: (this._aiIntent.worldDirX || 0) - (dz / (dist || 1)) * (this._aiIntent.strafe || 0),
-      wz: (this._aiIntent.worldDirZ || 0) + (dx / (dist || 1)) * (this._aiIntent.strafe || 0),
-    };
-    this._aiIntent.worldOverride = out.worldOverride;
     return out;
   }
 
   // -------------------------------------------------------------------------
   // Fighter Simulation & Network Sync
   // -------------------------------------------------------------------------
-  _updateFighterLocal(fighter, foe, inp, dt, camFwd, camRight) {
+  _updateFighterLocal(fighter, foe, inp, dt) {
     if (fighter.comboResetTimer > 0) {
       fighter.comboResetTimer -= dt;
       if (fighter.comboResetTimer <= 0) fighter.comboCount = 0;
     }
 
-    // Face opponent gently while idle/blocking
-    if ((fighter.state === 'idle' || fighter.state === 'block') && foe) {
-      const targetYaw = Math.atan2(foe.pos.x - fighter.pos.x, foe.pos.z - fighter.pos.z);
+    // 2.5D side-profile auto-facing toward opponent
+    if ((fighter.state === 'idle' || fighter.state === 'dash') && foe) {
+      const sign = foe.pos.x >= fighter.pos.x ? 1 : -1;
+      const targetYaw = sign * Math.PI * 0.44;
       let diff = targetYaw - fighter.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      fighter.yaw += diff * Math.min(1, dt * 11);
+      fighter.yaw += diff * Math.min(1, dt * 14);
     }
 
     const canControl = this.roundPhase === 'fight' && fighter.state === 'idle';
-    fighter.blocking = canControl && Boolean(inp.blocking) && fighter.onGround;
+    const facingSign = fighter.yaw >= 0 ? 1 : -1;
+    const holdingAway = canControl && inp.moveX * facingSign < -0.35 && foe && Math.abs(foe.pos.x - fighter.pos.x) < 2.9 && Boolean(foe.attackType);
 
-    if (canControl && !fighter.blocking) {
-      if (inp.special) this._startAttack(fighter, 'special');
-      else if (inp.kick) this._startAttack(fighter, 'kick');
-      else if (inp.punch) this._startAttack(fighter, 'punch');
-      else if (inp.jump && fighter.onGround) {
-        fighter.vel.y = 5.4;
+    fighter.crouch = canControl && Boolean(inp.crouch) && fighter.onGround && !inp.blocking;
+    fighter.blocking = canControl && fighter.onGround && (Boolean(inp.blocking) || holdingAway);
+
+    // Trigger attacks & dashes
+    if (canControl) {
+      if (inp.jump && fighter.onGround && !fighter.blocking) {
+        fighter.vel.y = 6.2;
+        fighter.vel.x = inp.moveX * fighter.cfg.moveSpeed * 1.1;
         fighter.onGround = false;
-        this._playClip(fighter, 'Jump', 0.08);
+        fighter.crouch = false;
+        this._playClip(fighter, 'Jump', 0.06);
         sound.playJump();
+      } else if (!fighter.onGround && inp.kick) {
+        this._startAttack(fighter, 'jumpkick');
+      } else if (fighter.onGround && !fighter.blocking) {
+        if (inp.special) this._startAttack(fighter, 'special');
+        else if (inp.kick) this._startAttack(fighter, fighter.crouch ? 'lowkick' : 'kick');
+        else if (inp.punch) this._startAttack(fighter, fighter.crouch ? 'uppercut' : 'punch');
+        else if (inp.dashDir) this._startDash(fighter, inp.dashDir);
       }
     }
 
-    // State timers & hit detection
-    if (fighter.state === 'punch' || fighter.state === 'kick' || fighter.state === 'special') {
+    // State timers & physics
+    if (fighter.state === 'dash') {
       fighter.stateTime += dt;
-      const spec = ATTACK_SPEC[fighter.state];
-      if (fighter.stateTime < spec.hitStart * 1.15 && foe) {
-        // Gentle forward lunge toward opponent during strike startup
-        const fx = Math.sin(fighter.yaw);
-        const fz = Math.cos(fighter.yaw);
-        fighter.vel.x = fx * spec.lunge;
-        fighter.vel.z = fz * spec.lunge;
-      } else {
-        fighter.vel.x *= Math.exp(-dt * 12);
-        fighter.vel.z *= Math.exp(-dt * 12);
+      fighter.dashTimer -= dt;
+      if (fighter.dashTimer <= 0) fighter.state = 'idle';
+    } else if (MOVES[fighter.state]) {
+      fighter.stateTime += dt;
+      const spec = MOVES[fighter.state];
+      if (fighter.onGround) {
+        if (fighter.stateTime < spec.hitStart * 1.2) {
+          fighter.vel.x = facingSign * spec.lunge;
+        } else {
+          fighter.vel.x *= Math.exp(-dt * 12);
+        }
       }
       if (foe) this._checkAttackHit(fighter, foe);
       if (fighter.stateTime >= spec.total) {
@@ -912,72 +1088,51 @@ export class EdoFighterGame {
     } else if (fighter.state === 'hit') {
       fighter.hitStun -= dt;
       fighter.vel.x *= Math.exp(-dt * 8);
-      fighter.vel.z *= Math.exp(-dt * 8);
-      if (fighter.hitStun <= 0) {
-        fighter.state = 'idle';
-      }
+      if (fighter.hitStun <= 0) fighter.state = 'idle';
     } else if (fighter.state === 'ko' || fighter.state === 'victory') {
       fighter.vel.x *= Math.exp(-dt * 7);
-      fighter.vel.z *= Math.exp(-dt * 7);
-    } else {
-      // Locomotion velocity
-      let wx = 0;
-      let wz = 0;
-      if (canControl && !fighter.blocking) {
-        if (inp.worldOverride) {
-          wx = inp.worldOverride.wx;
-          wz = inp.worldOverride.wz;
-        } else {
-          wx = camRight.x * inp.moveX + camFwd.x * inp.moveY;
-          wz = camRight.z * inp.moveX + camFwd.z * inp.moveY;
-        }
-        const mLen = Math.hypot(wx, wz);
-        if (mLen > 0.05) {
-          const spd = fighter.cfg.moveSpeed;
-          fighter.vel.x = (wx / Math.max(1, mLen)) * spd;
-          fighter.vel.z = (wz / Math.max(1, mLen)) * spd;
-        } else {
-          fighter.vel.x = 0;
-          fighter.vel.z = 0;
-        }
-      } else {
+    } else if (canControl && fighter.onGround) {
+      if (fighter.blocking || fighter.crouch) {
         fighter.vel.x *= Math.exp(-dt * 14);
-        fighter.vel.z *= Math.exp(-dt * 14);
+      } else {
+        fighter.vel.x = Math.abs(inp.moveX) > 0.08 ? inp.moveX * fighter.cfg.moveSpeed : 0;
       }
     }
 
-    // Gravity & floor integration
+    // Gravity & 2.5D X/Y integration locked on arena foreground lane Z
     if (!fighter.onGround) {
-      fighter.vel.y -= 17.0 * dt;
+      fighter.vel.y -= 17.5 * dt;
     }
     fighter.pos.x += fighter.vel.x * dt;
     fighter.pos.y += fighter.vel.y * dt;
-    fighter.pos.z += fighter.vel.z * dt;
+    fighter.pos.z = THREE.MathUtils.lerp(fighter.pos.z, ARENA.laneZ, Math.min(1, dt * 10));
 
     if (fighter.pos.y <= 0) {
       fighter.pos.y = 0;
       fighter.vel.y = 0;
       fighter.onGround = true;
+      if (fighter.state === 'jumpkick') {
+        fighter.state = 'idle';
+        fighter.attackType = null;
+      }
     }
 
-    // Arena boundary clamp
     fighter.pos.x = THREE.MathUtils.clamp(fighter.pos.x, ARENA.minX, ARENA.maxX);
-    fighter.pos.z = THREE.MathUtils.clamp(fighter.pos.z, ARENA.minZ, ARENA.maxZ);
 
-    // Choose locomotion clip cleanly
+    // Choose locomotion animation clip
     if (fighter.state === 'idle') {
       if (!fighter.onGround) {
-        this._playClip(fighter, 'Jump', 0.08);
+        this._playClip(fighter, 'Jump', 0.07);
       } else if (fighter.blocking) {
-        this._playClip(fighter, 'Block', 0.08);
+        this._playClip(fighter, 'Block', 0.07);
+      } else if (fighter.crouch) {
+        this._playClip(fighter, 'Crouch', 0.07);
+      } else if (Math.abs(fighter.vel.x) > 0.35) {
+        const fast = Math.abs(fighter.vel.x) > 3.2;
+        this._playClip(fighter, fast ? 'Run' : 'Walk', 0.09);
+        sound.playFootstep(fast);
       } else {
-        const horizSpeed = Math.hypot(fighter.vel.x, fighter.vel.z);
-        if (horizSpeed > 0.35) {
-          this._playClip(fighter, horizSpeed > 2.8 ? 'Run' : 'Walk', 0.10);
-          sound.playFootstep(horizSpeed > 2.8);
-        } else {
-          this._playClip(fighter, 'FightIdle', 0.12);
-        }
+        this._playClip(fighter, 'FightIdle', 0.10);
       }
     }
 
@@ -991,7 +1146,7 @@ export class EdoFighterGame {
       const blend = Math.min(1, dt * 18);
       rf.pos.x = THREE.MathUtils.lerp(rf.pos.x, t.x, blend);
       rf.pos.y = THREE.MathUtils.lerp(rf.pos.y, t.y, blend);
-      rf.pos.z = THREE.MathUtils.lerp(rf.pos.z, t.z, blend);
+      rf.pos.z = ARENA.laneZ;
       let dYaw = t.yaw - rf.yaw;
       while (dYaw > Math.PI) dYaw -= Math.PI * 2;
       while (dYaw < -Math.PI) dYaw += Math.PI * 2;
@@ -999,7 +1154,9 @@ export class EdoFighterGame {
       rf.hp = t.hp;
       rf.superMeter = t.superMeter;
       rf.blocking = t.blocking;
+      rf.crouch = t.crouch;
       rf.state = t.state;
+      rf.attackType = t.attackType;
     }
     rf.model.root.position.copy(rf.pos);
     rf.model.root.rotation.y = rf.yaw;
@@ -1008,22 +1165,18 @@ export class EdoFighterGame {
   _resolveBodySeparation() {
     const [f1, f2] = this.fighters;
     if (!f1 || !f2 || f1.state === 'ko' || f2.state === 'ko') return;
+    if (!f1.onGround || !f2.onGround) return; // Allow jumping cleanly over opponent!
     const dx = f2.pos.x - f1.pos.x;
-    const dz = f2.pos.z - f1.pos.z;
-    const dist = Math.hypot(dx, dz);
     const minDist = 0.78;
-    if (dist < minDist) {
-      const nx = dist > 0.001 ? dx / dist : 0;
-      const nz = dist > 0.001 ? dz / dist : 1;
-      const push = (minDist - dist) * 0.5;
-      f1.pos.x = THREE.MathUtils.clamp(f1.pos.x - nx * push, ARENA.minX, ARENA.maxX);
-      f1.pos.z = THREE.MathUtils.clamp(f1.pos.z - nz * push, ARENA.minZ, ARENA.maxZ);
-      f2.pos.x = THREE.MathUtils.clamp(f2.pos.x + nx * push, ARENA.minX, ARENA.maxX);
-      f2.pos.z = THREE.MathUtils.clamp(f2.pos.z + nz * push, ARENA.minZ, ARENA.maxZ);
+    if (Math.abs(dx) < minDist) {
+      const sign = dx >= 0 ? 1 : -1;
+      const push = (minDist - Math.abs(dx)) * 0.5;
+      f1.pos.x = THREE.MathUtils.clamp(f1.pos.x - sign * push, ARENA.minX, ARENA.maxX);
+      f2.pos.x = THREE.MathUtils.clamp(f2.pos.x + sign * push, ARENA.minX, ARENA.maxX);
     }
   }
 
-  _sendMyNetState(force = false) {
+  _sendMyNetState(force = false, atkKind = null) {
     if (this.mode !== 'wifi') return;
     const me = this.fighters[this.mySlot - 1];
     if (!me) return;
@@ -1031,38 +1184,36 @@ export class EdoFighterGame {
       type: 'state',
       x: Number(me.pos.x.toFixed(3)),
       y: Number(me.pos.y.toFixed(3)),
-      z: Number(me.pos.z.toFixed(3)),
       yaw: Number(me.yaw.toFixed(3)),
-      vx: Number(me.vel.x.toFixed(2)),
-      vz: Number(me.vel.z.toFixed(2)),
       hp: Math.round(me.hp),
       sup: Math.round(me.superMeter),
       blk: me.blocking ? 1 : 0,
+      cr: me.crouch ? 1 : 0,
       st: me.state,
       anim: me.curClip || 'FightIdle',
       atkSeq: force ? me.attackSeq : 0,
-      atkKind: force ? me.attackType : null,
+      atkKind: force ? atkKind : null,
     });
   }
 
   _spawnSparks(pos, colorHex, count = 14) {
-    const geo = new THREE.SphereGeometry(0.045, 6, 5);
+    const geo = new THREE.SphereGeometry(0.05, 6, 5);
     const mat = new THREE.MeshBasicMaterial({ color: colorHex });
     for (let i = 0; i < count; i++) {
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.copy(pos);
       this.scene.add(mesh);
       const ang = Math.random() * Math.PI * 2;
-      const spd = 1.8 + Math.random() * 4.2;
+      const spd = 2.0 + Math.random() * 4.5;
       this.particles.push({
         mesh,
-        vel: new THREE.Vector3(Math.cos(ang) * spd, 1.2 + Math.random() * 3.5, Math.sin(ang) * spd),
+        vel: new THREE.Vector3(Math.cos(ang) * spd, 1.4 + Math.random() * 3.8, (Math.random() - 0.5) * 2.2),
         life: 0.25 + Math.random() * 0.28,
       });
     }
   }
 
-  _updateParticles(dt) {
+  _updateParticlesAndProps(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
@@ -1073,8 +1224,16 @@ export class EdoFighterGame {
       }
       p.vel.y -= 9.8 * dt;
       p.mesh.position.addScaledVector(p.vel, dt);
-      const s = Math.max(0.1, p.life * 3.0);
-      p.mesh.scale.setScalar(s);
+      p.mesh.scale.setScalar(Math.max(0.1, p.life * 3.0));
+    }
+
+    if (this.stageProps.coneL) {
+      this.stageProps.tiltL *= Math.exp(-dt * 8);
+      this.stageProps.coneL.rotation.z = (this.stageProps.coneL.userData.baseRotZ || 0) + this.stageProps.tiltL;
+    }
+    if (this.stageProps.coneR) {
+      this.stageProps.tiltR *= Math.exp(-dt * 8);
+      this.stageProps.coneR.rotation.z = (this.stageProps.coneR.userData.baseRotZ || 0) + this.stageProps.tiltR;
     }
   }
 
@@ -1083,41 +1242,34 @@ export class EdoFighterGame {
     if (!f1 || !f2) return { pos: this.camPos.clone(), look: this.camLook.clone() };
 
     const midX = (f1.pos.x + f2.pos.x) * 0.5;
-    const midZ = (f1.pos.z + f2.pos.z) * 0.5;
-    const dist = Math.hypot(f2.pos.x - f1.pos.x, f2.pos.z - f1.pos.z);
+    const dist = Math.abs(f2.pos.x - f1.pos.x);
+    const aspect = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
+    const portraitPad = aspect < 1.0 ? (1.0 - aspect) * 4.4 : 0;
 
     if (this.gameState === 'menu') {
       return {
-        pos: new THREE.Vector3(-2.35, 1.95, -11.8),
-        look: new THREE.Vector3(0, 1.2, -11.8),
+        pos: new THREE.Vector3(0.0, 1.85, 7.6 + portraitPad * 0.8),
+        look: new THREE.Vector3(0.0, 1.55, -1.2),
       };
     }
 
-    if (this.mode === 'local') {
-      // Side curb camera with P1 on Left (-Z) and P2 on Right (+Z)
-      const camX = THREE.MathUtils.clamp(midX - 2.38, -2.55, -1.75);
-      const zoomOffset = Math.max(0, (dist - 3.6) * 0.25);
-      return {
-        pos: new THREE.Vector3(camX - zoomOffset * 0.15, 1.95, midZ),
-        look: new THREE.Vector3(midX + 0.2, 1.12, midZ),
-      };
+    // Shadow Fight 2.5D dynamic camera facing straight at the DATM Gate!
+    let zoomZ = THREE.MathUtils.clamp(4.85 + dist * 0.65 + portraitPad, 5.1, 10.2);
+    let targetX = midX * 0.90;
+    let targetY = 1.65 + dist * 0.06;
+
+    if (this.koSlowTimer > 0) {
+      const loser = f1.hp <= 0 ? f1 : f2.hp <= 0 ? f2 : null;
+      if (loser) {
+        targetX = THREE.MathUtils.lerp(targetX, loser.pos.x, 0.55);
+        zoomZ -= 1.35;
+        targetY = 1.35;
+      }
     }
 
-    // 1P vs AI & Wi-Fi: Dramatic 3/4 behind-your-fighter street corridor camera (great on Portrait Mobile & Widescreen PC!)
-    const me = this.fighters[this.mySlot - 1] || f1;
-    const foe = this.fighters[this.mySlot === 1 ? 1 : 0] || f2;
-    const dx = foe.pos.x - me.pos.x;
-    const dz = foe.pos.z - me.pos.z;
-    const len = Math.hypot(dx, dz) || 1;
-    const dirX = dx / len;
-    const dirZ = dz / len;
-    // Lateral offset keeps both fighters unobstructed while keeping camera inside [-2.40, +2.40]
-    const sideSign = me.pos.x > 0.3 ? -1 : 1;
-    const desiredCamX = THREE.MathUtils.clamp(me.pos.x - dirX * 3.1 + sideSign * 1.15, -2.42, 2.42);
-    const desiredCamZ = me.pos.z - dirZ * 3.35;
     return {
-      pos: new THREE.Vector3(desiredCamX, 1.92, desiredCamZ),
-      look: new THREE.Vector3((me.pos.x * 0.35 + foe.pos.x * 0.65), 1.14, (me.pos.z * 0.35 + foe.pos.z * 0.65)),
+      pos: new THREE.Vector3(targetX, targetY, ARENA.laneZ + zoomZ),
+      look: new THREE.Vector3(targetX, 1.25, -1.2),
     };
   }
 
@@ -1131,7 +1283,7 @@ export class EdoFighterGame {
 
   _updateCamera(dt) {
     const { pos, look } = this._getDesiredCamera();
-    const k = Math.min(1, dt * 6.5);
+    const k = Math.min(1, dt * 7.5);
     this.camPos.lerp(pos, k);
     this.camLook.lerp(look, k);
 
@@ -1161,8 +1313,8 @@ export class EdoFighterGame {
 
     if (this.ui.p1Super) this.ui.p1Super.style.width = `${Math.round(f1.superMeter)}%`;
     if (this.ui.p2Super) this.ui.p2Super.style.width = `${Math.round(f2.superMeter)}%`;
-    if (this.ui.p1SuperTag) this.ui.p1SuperTag.textContent = `SUPER ${Math.round(f1.superMeter)}%`;
-    if (this.ui.p2SuperTag) this.ui.p2SuperTag.textContent = `SUPER ${Math.round(f2.superMeter)}%`;
+    if (this.ui.p1SuperTag) this.ui.p1SuperTag.textContent = `SHADOW ${Math.round(f1.superMeter)}%`;
+    if (this.ui.p2SuperTag) this.ui.p2SuperTag.textContent = `SHADOW ${Math.round(f2.superMeter)}%`;
 
     if (this.ui.touchSpecial) {
       const me = this.fighters[this.mySlot - 1] || f1;
@@ -1211,6 +1363,10 @@ export class EdoFighterGame {
     if (this.gameState === 'menu' && f1 && f2) {
       f1.model.mixer.update(rawDt);
       f2.model.mixer.update(rawDt);
+      if (this.rings.length === 2) {
+        this.rings[0].position.set(f1.pos.x, 0.02, f1.pos.z);
+        this.rings[1].position.set(f2.pos.x, 0.02, f2.pos.z);
+      }
       this._updateCamera(rawDt);
       this.renderer.render(this.scene, this.camera);
       return;
@@ -1220,18 +1376,12 @@ export class EdoFighterGame {
       let dt = rawDt;
       if (this.hitstop > 0) {
         this.hitstop -= rawDt;
-        dt = rawDt * 0.08;
+        dt = rawDt * 0.07;
+      } else if (this.koSlowTimer > 0) {
+        this.koSlowTimer -= rawDt;
+        dt = rawDt * 0.25;
       }
 
-      // Camera basis in XZ for directional controls
-      const camFwd = new THREE.Vector3();
-      this.camera.getWorldDirection(camFwd);
-      camFwd.y = 0;
-      if (camFwd.lengthSq() < 0.001) camFwd.set(0, 0, 1);
-      camFwd.normalize();
-      const camRight = new THREE.Vector3().crossVectors(camFwd, new THREE.Vector3(0, 1, 0)).normalize();
-
-      // Round flow state machine
       if (this.roundPhase === 'intro') {
         this.phaseTimer -= rawDt;
         if (this.phaseTimer <= 0 && (this.mode !== 'wifi' || this.mySlot === 1)) {
@@ -1305,24 +1455,17 @@ export class EdoFighterGame {
         }
       }
 
-      // Update fighters per mode
-      if (this.mode === 'ai') {
-        const p1In = this.input.getPlayerInput(1, false);
+      if (this.mode === 'solo') {
+        const p1In = this.input.getInput();
         const aiIn = this._getAiInput(dt, f2, f1);
-        this._updateFighterLocal(f1, f2, p1In, dt, camFwd, camRight);
-        this._updateFighterLocal(f2, f1, aiIn, dt, camFwd, camRight);
+        this._updateFighterLocal(f1, f2, p1In, dt);
+        this._updateFighterLocal(f2, f1, aiIn, dt);
         this._resolveBodySeparation();
-      } else if (this.mode === 'local') {
-        const p1In = this.input.getPlayerInput(1, true);
-        const p2In = this.input.getPlayerInput(2, true);
-        this._updateFighterLocal(f1, f2, p1In, dt, camFwd, camRight);
-        this._updateFighterLocal(f2, f1, p2In, dt, camFwd, camRight);
-        this._resolveBodySeparation();
-      } else if (this.mode === 'wifi') {
+      } else {
         const me = this.fighters[this.mySlot - 1];
         const remote = this.fighters[this.mySlot === 1 ? 1 : 0];
-        const myIn = this.input.getPlayerInput(1, false);
-        this._updateFighterLocal(me, remote, myIn, dt, camFwd, camRight);
+        const myIn = this.input.getInput();
+        this._updateFighterLocal(me, remote, myIn, dt);
         this._updateRemoteFighter(remote, dt);
         this._resolveBodySeparation();
 
@@ -1333,7 +1476,6 @@ export class EdoFighterGame {
         }
       }
 
-      // Update floor rings & mixers
       if (this.rings.length === 2) {
         this.rings[0].position.set(f1.pos.x, 0.02, f1.pos.z);
         this.rings[1].position.set(f2.pos.x, 0.02, f2.pos.z);
@@ -1341,13 +1483,13 @@ export class EdoFighterGame {
 
       f1.model.mixer.update(dt);
       f2.model.mixer.update(dt);
-      this._updateParticles(rawDt);
+      this._updateParticlesAndProps(rawDt);
       this._updateCamera(rawDt);
       this._updateHud();
     } else if (f1 && f2) {
       f1.model.mixer.update(0);
       f2.model.mixer.update(0);
-      this._updateParticles(rawDt);
+      this._updateParticlesAndProps(rawDt);
     }
 
     this.renderer.render(this.scene, this.camera);

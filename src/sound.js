@@ -1,4 +1,4 @@
-/** Hybrid Background Music (YouTube track ./assets/bgm.mp3 with On/Off toggle) + Layered Web Audio Fighting SFX Engine. */
+/** Hybrid Background Music (./assets/bgm.mp3 with On/Off toggle) + Layered Shadow Fight Combat SFX Engine. */
 
 function readPref(key, fallback) {
   try {
@@ -38,7 +38,6 @@ class SoundEngine {
     this._bindAutoUnlock();
   }
 
-  // Compatibility getter if any caller reads sound.enabled
   get enabled() {
     return this.sfxEnabled;
   }
@@ -58,9 +57,7 @@ class SoundEngine {
   }
 
   _bindAutoUnlock() {
-    const unlockOnce = () => {
-      this.unlock();
-    };
+    const unlockOnce = () => this.unlock();
     window.addEventListener('pointerdown', unlockOnce, { capture: true, passive: true });
     window.addEventListener('touchstart', unlockOnce, { capture: true, passive: true });
     window.addEventListener('keydown', unlockOnce, { capture: true, passive: true });
@@ -167,11 +164,16 @@ class SoundEngine {
 
   playFootstep(running = false) {
     const nowMs = performance.now();
-    const interval = running ? 230 : 355;
+    const interval = running ? 220 : 350;
     if (nowMs - this.lastStepTime < interval) return;
     this.lastStepTime = nowMs;
-    this.playTone(running ? 115 : 92, 0.055, 'triangle', 0.065, 42);
-    this.playNoise(0.04, 0.045, 500, 'lowpass');
+    this.playTone(running ? 118 : 92, 0.055, 'triangle', 0.065, 42);
+    this.playNoise(0.04, 0.045, 520, 'lowpass');
+  }
+
+  playDash() {
+    this.playNoise(0.14, 0.18, 1700, 'bandpass');
+    this.playTone(290, 0.12, 'sine', 0.10, 95);
   }
 
   playJump() {
@@ -180,7 +182,7 @@ class SoundEngine {
   }
 
   playWhoosh(heavy = false) {
-    this.playNoise(heavy ? 0.21 : 0.12, heavy ? 0.20 : 0.13, heavy ? 620 : 1350, 'bandpass');
+    this.playNoise(heavy ? 0.21 : 0.12, heavy ? 0.21 : 0.14, heavy ? 620 : 1400, 'bandpass');
     this.playTone(heavy ? 240 : 340, heavy ? 0.17 : 0.09, 'triangle', 0.08, 88);
   }
 
@@ -196,23 +198,40 @@ class SoundEngine {
     this.playTone(82, 0.22, 'sine', 0.28, 28);
   }
 
+  playUppercutHit() {
+    this.playNoise(0.20, 0.35, 1300, 'bandpass');
+    this.playTone(145, 0.20, 'sawtooth', 0.24, 320);
+    this.playTone(88, 0.24, 'sine', 0.28, 30);
+  }
+
   playSpecialCast() {
-    this.playTone(280, 0.24, 'sawtooth', 0.15, 780);
-    this.playTone(440, 0.22, 'triangle', 0.13, 980, 0.04);
-    this.playNoise(0.20, 0.17, 1650, 'bandpass');
+    this.playTone(260, 0.26, 'sawtooth', 0.16, 820);
+    this.playTone(440, 0.24, 'triangle', 0.14, 1020, 0.04);
+    this.playNoise(0.22, 0.18, 1750, 'bandpass');
   }
 
   playSpecialHit() {
-    this.playNoise(0.30, 0.38, 620, 'lowpass');
-    this.playTone(220, 0.26, 'sawtooth', 0.26, 36);
-    this.playTone(90, 0.34, 'sine', 0.30, 26);
-    this.playTone(620, 0.20, 'triangle', 0.14, 150, 0.045);
+    this.playNoise(0.32, 0.40, 620, 'lowpass');
+    this.playTone(230, 0.28, 'sawtooth', 0.26, 34);
+    this.playTone(88, 0.36, 'sine', 0.32, 24);
+    this.playTone(640, 0.22, 'triangle', 0.15, 150, 0.045);
   }
 
   playBlock() {
-    this.playTone(540, 0.10, 'square', 0.14, 210);
-    this.playTone(880, 0.09, 'triangle', 0.10, 420);
+    this.playTone(540, 0.10, 'square', 0.15, 210);
+    this.playTone(880, 0.09, 'triangle', 0.11, 420);
     this.playNoise(0.08, 0.18, 2100, 'bandpass');
+  }
+
+  playClash() {
+    this.playTone(1120, 0.20, 'triangle', 0.20, 620);
+    this.playTone(740, 0.18, 'square', 0.14, 390);
+    this.playNoise(0.14, 0.24, 2400, 'bandpass');
+  }
+
+  playWallSlam() {
+    this.playNoise(0.22, 0.30, 320, 'lowpass');
+    this.playTone(95, 0.24, 'sine', 0.28, 28);
   }
 
   playCombo(hits) {

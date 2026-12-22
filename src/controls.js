@@ -1,21 +1,21 @@
-/** Unified PC (Keyboard) & Mobile (Multi-Touch Analog Stick + Fight Buttons) controller for Solo, Local 2P, and Wi-Fi Play. */
+/** Unified PC (Keyboard with Double-Tap Dash + Crouch Combos) & Mobile (Virtual Fighting Stick + Buttons) input controller. */
 
 export class FightInputController {
   constructor(ui) {
     this.ui = ui;
     this.keys = new Set();
 
-    // P1 edge queues & holds
-    this._p1Edges = { punch: false, kick: false, special: false, jump: false };
-    this._p2Edges = { punch: false, kick: false, special: false, jump: false };
+    this._edges = { punch: false, kick: false, special: false, jump: false, dash: 0 };
     this._pauseEdge = false;
 
-    // Mobile virtual joystick & button state (routes to local player / P1)
     this.joyX = 0;
     this.joyY = 0;
     this.touchBlockHeld = false;
     this._joyTouchId = null;
     this._joyOrigin = { x: 0, y: 0 };
+
+    this._lastDirTap = { dir: 0, ts: 0 };
+    this._lastJoyZoneDir = 0;
 
     this.touchVisible = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 900;
     this._bindKeyboard();
@@ -37,6 +37,16 @@ export class FightInputController {
     this.syncTouchVisibility();
   }
 
+  _registerDirTap(dir) {
+    const now = performance.now();
+    if (dir !== 0 && this._lastDirTap.dir === dir && now - this._lastDirTap.ts < 250) {
+      this._edges.dash = dir;
+      this._lastDirTap.ts = 0;
+    } else if (dir !== 0) {
+      this._lastDirTap = { dir, ts: now };
+    }
+  }
+
   _bindKeyboard() {
     window.addEventListener('keydown', (e) => {
       const tag = document.activeElement?.tagName;
@@ -47,18 +57,12 @@ export class FightInputController {
       }
       if (!e.repeat) {
         if (e.code === 'Escape' || e.code === 'KeyP') this._pauseEdge = true;
-
-        // P1 attacks / jump
-        if (e.code === 'KeyJ' || e.code === 'KeyZ') this._p1Edges.punch = true;
-        if (e.code === 'KeyK' || e.code === 'KeyX') this._p1Edges.kick = true;
-        if (e.code === 'KeyL' || e.code === 'KeyC' || e.code === 'KeyE') this._p1Edges.special = true;
-        if (e.code === 'Space') this._p1Edges.jump = true;
-
-        // P2 attacks / jump (Local 2P)
-        if (e.code === 'KeyU' || e.code === 'Numpad1') this._p2Edges.punch = true;
-        if (e.code === 'KeyI' || e.code === 'Numpad2') this._p2Edges.kick = true;
-        if (e.code === 'KeyO' || e.code === 'Numpad3') this._p2Edges.special = true;
-        if (e.code === 'Slash' || e.code === 'Numpad0' || e.code === 'Enter') this._p2Edges.jump = true;
+        if (e.code === 'KeyJ' || e.code === 'KeyZ') this._edges.punch = true;
+        if (e.code === 'KeyK' || e.code === 'KeyX') this._edges.kick = true;
+        if (e.code === 'KeyL' || e.code === 'KeyC' || e.code === 'KeyE') this._edges.special = true;
+        if (e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') this._edges.jump = true;
+        if (e.code === 'KeyA' || e.code === 'ArrowLeft') this._registerDirTap(-1);
+        if (e.code === 'KeyD' || e.code === 'ArrowRight') this._registerDirTap(1);
       }
       this.keys.add(e.code);
     });
@@ -90,14 +94,31 @@ export class FightInputController {
         const kx = Math.cos(ang) * clamped;
         const ky = Math.sin(ang) * clamped;
         knob.style.transform = `translate(${kx}px, ${ky}px)`;
-        this.joyX = dist > 6 ? kx / maxR : 0;
-        this.joyY = dist > 6 ? -ky / maxR : 0; // Upward drag => +1 forward
+        this.joyX = dist > 8 ? kx / maxR : 0;
+        this.joyY = dist > 8 ? -ky / maxR : 0;
+
+        // Upward full flick triggers Jump cleanly
+        if (this.joyY > 0.78 && !this._joyJumpLatched) {
+          this._edges.jump = true;
+          this._joyJumpLatched = true;
+        } else if (this.joyY < 0.45) {
+          this._joyJumpLatched = false;
+        }
+
+        // Detect crisp horizontal double-flick on touch stick for Dash
+        const zoneDir = this.joyX > 0.65 ? 1 : this.joyX < -0.65 ? -1 : 0;
+        if (zoneDir !== 0 && zoneDir !== this._lastJoyZoneDir) {
+          this._registerDirTap(zoneDir);
+        }
+        this._lastJoyZoneDir = zoneDir;
       };
 
       const resetKnob = () => {
         this._joyTouchId = null;
         this.joyX = 0;
         this.joyY = 0;
+        this._lastJoyZoneDir = 0;
+        this._joyJumpLatched = false;
         knob.style.transform = 'translate(0px, 0px)';
       };
 
@@ -131,7 +152,7 @@ export class FightInputController {
       if (!btn) return;
       const fire = (e) => {
         e.preventDefault();
-        this._p1Edges[edgeKey] = true;
+        this._edges[edgeKey] = true;
       };
       btn.addEventListener('touchstart', fire, { passive: false });
       btn.addEventListener('mousedown', fire);
@@ -165,8 +186,7 @@ export class FightInputController {
   }
 
   clearEdges() {
-    this._p1Edges = { punch: false, kick: false, special: false, jump: false };
-    this._p2Edges = { punch: false, kick: false, special: false, jump: false };
+    this._edges = { punch: false, kick: false, special: false, jump: false, dash: 0 };
     this._pauseEdge = false;
   }
 
@@ -176,53 +196,37 @@ export class FightInputController {
     return v;
   }
 
-  getPlayerInput(slot = 1, isLocal2P = false) {
-    if (isLocal2P && slot === 2) {
-      let mx = 0;
-      let my = 0;
-      if (this.keys.has('ArrowLeft')) mx -= 1;
-      if (this.keys.has('ArrowRight')) mx += 1;
-      if (this.keys.has('ArrowUp')) my += 1;
-      if (this.keys.has('ArrowDown')) my -= 1;
-      const len = Math.hypot(mx, my);
-      if (len > 1) {
-        mx /= len;
-        my /= len;
-      }
-      const edges = { ...this._p2Edges };
-      this._p2Edges = { punch: false, kick: false, special: false, jump: false };
-      return {
-        moveX: mx,
-        moveY: my,
-        blocking: this.keys.has('ShiftRight') || this.keys.has('Period'),
-        ...edges,
-      };
-    }
-
-    // Solo / Wi-Fi / P1
+  getInput() {
     let mx = this.joyX;
-    let my = this.joyY;
-    if (this.keys.has('KeyA') || (!isLocal2P && this.keys.has('ArrowLeft'))) mx -= 1;
-    if (this.keys.has('KeyD') || (!isLocal2P && this.keys.has('ArrowRight'))) mx += 1;
-    if (this.keys.has('KeyW') || (!isLocal2P && this.keys.has('ArrowUp'))) my += 1;
-    if (this.keys.has('KeyS') || (!isLocal2P && this.keys.has('ArrowDown'))) my -= 1;
-    const len = Math.hypot(mx, my);
-    if (len > 1) {
-      mx /= len;
-      my /= len;
-    }
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) mx -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) mx += 1;
+    mx = Math.max(-1, Math.min(1, mx));
 
-    const edges = { ...this._p1Edges };
-    this._p1Edges = { punch: false, kick: false, special: false, jump: false };
+    const crouch =
+      this.keys.has('KeyS') ||
+      this.keys.has('ArrowDown') ||
+      this.joyY < -0.45;
+
+    const blocking =
+      this.touchBlockHeld ||
+      this.keys.has('ShiftLeft') ||
+      this.keys.has('ShiftRight') ||
+      this.keys.has('KeyF') ||
+      this.keys.has('KeyV');
+
+    const edges = {
+      punch: this._edges.punch,
+      kick: this._edges.kick,
+      special: this._edges.special,
+      jump: this._edges.jump,
+      dashDir: this._edges.dash,
+    };
+    this._edges = { punch: false, kick: false, special: false, jump: false, dash: 0 };
+
     return {
       moveX: mx,
-      moveY: my,
-      blocking:
-        this.touchBlockHeld ||
-        this.keys.has('ShiftLeft') ||
-        this.keys.has('KeyF') ||
-        this.keys.has('KeyV') ||
-        (!isLocal2P && this.keys.has('ShiftRight')),
+      crouch,
+      blocking,
       ...edges,
     };
   }

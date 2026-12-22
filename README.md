@@ -1,23 +1,29 @@
-# Edo Duelists 3D — PC & Mobile Wi-Fi Fighting Arena
+# Shadow Arena: Naruto vs Itachi (3D DATM Gate)
 
-A cross-platform **3D arena fighting game** built with **Blender 5.3** (54-bone rigged characters + Edo Machiya street stage exported to glTF 2.0) and **Three.js + WebGL**, playable over the **same Wi-Fi network** across PC and mobile browsers—plus **1P vs CPU AI** and **Local 2P** modes.
+A cross-platform **2.5D Shadow Fight–inspired 3D fighting game** featuring **Naruto Uzumaki** vs **Itachi Uchiha** inside a 3D recreation of the **DATM Campus Gate** arena—with **Solo vs AI** (Genin / Jonin / Shadow Kage) and **1v1 Same-Wi-Fi Multiplayer** across PC and mobile browsers.
 
-![PC Combat Arena](docs/screenshots/arena-pc.png)
+![Naruto vs Itachi at DATM Gate](docs/screenshots/arena-pc.png)
 
 ## Screenshots
 
-| Wi-Fi LAN Lobby & Fighter Select | Mobile Touch Fighting Controls |
-| :---: | :---: |
-| ![Wi-Fi LAN Lobby](docs/screenshots/lobby.png) | ![Mobile Combat View](docs/screenshots/arena-mobile.png) |
+| Shinobi Shadow Lobby | Shadow Silhouette Mode | Mobile Touch Controls |
+| :---: | :---: | :---: |
+| ![Shadow Lobby](docs/screenshots/lobby.png) | ![Shadow Silhouette](docs/screenshots/arena-shadow.png) | ![Mobile Controls](docs/screenshots/arena-mobile.png) |
 
 ---
 
 ## Features
 
-- **Same-Wi-Fi LAN Multiplayer (`/ws`):** Pure Node.js RFC 6455 WebSocket server with zero native binary dependencies. Host a room with a 4-letter code, share a `?room=CODE` invite link, or join directly from the **Open Rooms** list on any phone/PC on the same Wi-Fi.
-- **Two 54-Bone Rigged 3D Fighters:** **Officer (Black Puffer)** (`char_1_puffer.glb`) and **Magistrate (Blue Vest)** (`char_2_nehru_vest.glb`), exported with 13 skeletal animation clips (`FightIdle`, `Punch`, `Kick`, `Special`, `Block`, `Hit`, `KO`, `Victory`, `Idle`, `Walk`, `Run`, `Jump`, `Wave`). Mirror matches are supported.
-- **Arcade Combat System:** Best-of-3 rounds, 99s timer, health & Super meters (`50%+` unleashes a lunge **Special**), directional guard mitigation, hitstop impact freeze, camera shake, 3D spark bursts, and combo tracking.
-- **Background Music On/Off + Fighting SFX:** Integrated looping background track (`bgm.mp3` served with HTTP `206` byte-range streaming) with independent **Music: ON / OFF** and **Fight SFX: ON / OFF** toggles across Lobby, live Match HUD, Pause Menu, and the **`M`** keyboard shortcut, paired with layered Web Audio combat SFX (`Punch`, `Kick`, `Special`, `Block`, `Combo`, `Round Start`, `FIGHT!`, `KO`, `Victory`).
+- **Playable Rigged Shinobi Heroes:**
+  - **Naruto Uzumaki** (`char_naruto.glb`) — agile movement, rapid dashes, rising uppercuts, and Rasengan Shadow Surge.
+  - **Itachi Uchiha** (`char_itachi.glb`) — extended kicks, crouching low sweeps, and Amaterasu Shadow Surge.
+  - 17 combat & locomotion clips per hero (`FightIdle`, `Walk`, `Run`, `Dash`, `Jump`, `JumpKick`, `Crouch`, `LowKick`, `Punch`, `Uppercut`, `Kick`, `Special`, `Block`, `Hit`, `KO`, `Victory`, `Idle`).
+- **3D DATM Campus Gate Mat (`datm_arena.glb`):** Checkered entrance apron, open blue/white/gold picket gates, brown/yellow/blue walls, green corrugated upper fascia, red `DATM` security booth, 3-story campus facade, pine trees, and interactive arena cones that react to **Wall Slams**.
+- **Shadow Fight Style & Combat Depth:**
+  - Switch live between **3D Heroes** and **Shadow Silhouette Mode** (`Style` toggle in Lobby, HUD, or Pause Menu).
+  - Directional combat: **Double-Tap Dash**, **Crouch Ducking** (ducks high punches), **Low Sweeps** (`S + K`), **Uppercuts** (`S + J`), **Jumping Kicks**, **Simultaneous Fist Clashes**, **Wall Slams**, **Shadow Slow-Mo K.O.**, and **50%+ Shadow Surge Specials**.
+- **Streamlined Solo & 1v1 Wi-Fi Mode:** Fight AI solo or host/join a 1v1 room over your local Wi-Fi using built-in RFC 6455 WebSockets (`/ws`) with Open Rooms discovery and `?room=CODE` links.
+- **Audio Engine:** Looping background soundtrack (`bgm.mp3` with HTTP `206` range streaming) with **Music: ON / OFF** (`M` hotkey or HUD/Lobby button) + independent **Fight SFX: ON / OFF**.
 
 ---
 
@@ -28,45 +34,21 @@ npm install
 npm run dev
 ```
 
-Or build and start separately:
-
-```bash
-npm run build
-npm start
-```
-
 - **PC:** Open `http://localhost:5173/`
-- **Mobile / Other Devices on Same Wi-Fi:** Open the LAN URL printed in the terminal (and displayed inside the Lobby), e.g. `http://192.168.x.x:5173/`.
+- **Mobile / Another PC on the same Wi-Fi:** Open `http://<LAN-IP>:5173/` (printed in terminal and shown in the 1v1 Wi-Fi Lobby tab).
 
 ---
 
 ## Controls
 
-### PC Keyboard
-
-| Action | 1P / Solo / Wi-Fi | Local 2P — Player 2 |
+| Action | PC Keyboard | Mobile Touch |
 | :--- | :--- | :--- |
-| **Move / Sidestep** | `WASD` or `Arrow Keys` | `Arrow Keys` |
-| **Punch** | `J` / `Z` | `U` / `Numpad 1` |
-| **Kick** | `K` / `X` | `I` / `Numpad 2` |
-| **Special (50%+ Super)** | `L` / `C` / `E` | `O` / `Numpad 3` |
-| **Block (Hold)** | `Shift` / `F` / `V` | `Right Shift` / `.` |
-| **Jump** | `Space` | `Enter` / `/` / `Numpad 0` |
-| **Music On/Off** | `M` | `M` |
-| **Pause / Menu** | `Esc` / `P` | `Esc` / `P` |
-
-### Mobile Touch Controls
-- **Left thumb:** Virtual analog stick for advancing, retreating, and sidestepping.
-- **Right thumb:** `PUNCH`, `KICK`, `SPECIAL`, `BLOCK` (hold), and `JUMP` touch buttons.
-
----
-
-## Project Structure
-
-- `server.js` — Static file server (`Range` HTTP `206` support), `/api/lan-info`, and built-in RFC 6455 WebSocket room matchmaking & combat relay.
-- `build.mjs` — Dependency-free static bundler copying `public/`, Three.js ES modules, `index.html`, and `src/` into `dist/`.
-- `src/game.js` — Three.js 3D arena fighting engine, hitboxes, CPU AI, dynamic 3/4 & side-curb cameras, and LAN state sync.
-- `src/net.js` — WebSocket LAN room client & ping tracker.
-- `src/controls.js` — Keyboard + multi-touch joystick & fight-pad controller.
-- `src/sound.js` — Looping BGM controller (`Music: ON/OFF`) + procedural Web Audio combat SFX synthesizer.
-- `public/assets/` — Exported glTF 2.0 character & street stage GLBs, `scene_layout.json`, and `bgm.mp3`.
+| **Move Left / Right** | `A` / `D` or `Left` / `Right` | Left Virtual Stick |
+| **Dash** | Double-tap `A`/`D` or `Left`/`Right` | Double-flick Stick Left/Right |
+| **Crouch / Duck** | `S` / `Down Arrow` | Hold Stick Down |
+| **Jump** | `W` / `Up Arrow` / `Space` | `JUMP` button or Flick Stick Up |
+| **Punch / Uppercut** | `J` (`S + J` for Uppercut) | `PUNCH` (Hold Down + `PUNCH`) |
+| **Kick / Low Sweep / Jump Kick** | `K` (`S + K` Sweep, Air `K` Jump Kick) | `KICK` |
+| **Shadow Special (50%+)** | `L` / `C` / `E` | `SHADOW` button |
+| **Block** | Hold `F` / `Shift` (or hold Back vs strikes) | Hold `BLOCK` button |
+| **Toggle Music** | `M` | HUD `Music: ON/OFF` |
