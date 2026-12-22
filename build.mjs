@@ -5,8 +5,17 @@ import { fileURLToPath } from 'node:url';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(root, 'dist');
 
-fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(dist, { recursive: true });
+for (const sub of ['assets', 'src']) {
+  const p = path.join(dist, sub);
+  if (fs.existsSync(p)) {
+    try {
+      fs.rmSync(p, { recursive: true, force: true, maxRetries: 4, retryDelay: 80 });
+    } catch {
+      // Fall back to in-place overwrite
+    }
+  }
+}
 
 // Copy static public assets & manifest
 fs.cpSync(path.join(root, 'public'), dist, { recursive: true });

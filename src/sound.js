@@ -58,6 +58,12 @@ const VOICE_PROFILES = {
   },
 };
 
+const CUSTOM_SFX_URLS = {
+  start: './assets/sfx_start.mp3',
+  kill: './assets/sfx_kill.mp3',
+  win: './assets/sfx_win.mp3',
+};
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -66,8 +72,95 @@ class SoundEngine {
     this._listeners = new Set();
     this._lastStepTs = { naruto: 0, itachi: 0, zyrethia: 0, doom: 0, 1: 0, 2: 0 };
     this._lastVoiceTs = { naruto: 0, itachi: 0, zyrethia: 0, doom: 0, 1: 0, 2: 0 };
+    this._clipRaw = {};
+    this._clipBuffers = {};
+    this._clipDecodePromises = {};
+    this._activeClips = {};
 
     this._bindAutoUnlock();
+    this._preloadRawClips();
+  }
+
+  _preloadRawClips() {
+    if (typeof fetch !== 'function') return;
+    for (const [key, url] of Object.entries(CUSTOM_SFX_URLS)) {
+      this._clipRaw[key] = fetch(url)
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .catch(() => null);
+    }
+  }
+
+  async _getClipBuffer(key) {
+    if (this._clipBuffers[key]) return this._clipBuffers[key];
+    if (this._clipDecodePromises[key]) return this._clipDecodePromises[key];
+    const ctx = this._ensure();
+    if (!ctx) return null;
+    const rawPromise = this._clipRaw[key];
+    if (!rawPromise) return null;
+
+    this._clipDecodePromises[key] = rawPromise
+      .then(async (raw) => {
+        if (!raw || !this.ctx) return null;
+        const decoded = await this.ctx.decodeAudioData(raw.slice(0));
+        this._clipBuffers[key] = decoded;
+        return decoded;
+      })
+      .catch(() => null);
+    return this._clipDecodePromises[key];
+  }
+
+  stopClip(key, fadeSec = 0.12) {
+    const active = this._activeClips[key];
+    if (!active || !this.ctx) return;
+    delete this._activeClips[key];
+    const now = this.ctx.currentTime;
+    try {
+      active.gain.gain.cancelScheduledValues(now);
+      active.gain.gain.setValueAtTime(Math.max(0.001, active.gain.gain.value), now);
+      active.gain.gain.exponentialRampToValueAtTime(0.001, now + fadeSec);
+      active.src.stop(now + fadeSec + 0.02);
+    } catch {
+      // Ignore already stopped source
+    }
+  }
+
+  stopClips(fadeSec = 0.1) {
+    for (const key of Object.keys(this._activeClips)) {
+      this.stopClip(key, fadeSec);
+    }
+  }
+
+  playCustomClip(key, gainVal = 0.95, stopKeys = []) {
+    const ctx = this._ensure();
+    if (!ctx) return;
+    for (const k of stopKeys) this.stopClip(k, 0.14);
+    this.stopClip(key, 0.05);
+
+    const startNode = (buf) => {
+      if (!buf || !this.sfxEnabled || !this.ctx) return;
+      this.stopClip(key, 0.04);
+      const t0 = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(gainVal, t0);
+      src.connect(g);
+      g.connect(this.masterGain || this.ctx.destination);
+      const entry = { src, gain: g };
+      this._activeClips[key] = entry;
+      src.onended = () => {
+        if (this._activeClips[key] === entry) delete this._activeClips[key];
+      };
+      src.start(t0);
+    };
+
+    if (this._clipBuffers[key]) {
+      startNode(this._clipBuffers[key]);
+    } else {
+      this._getClipBuffer(key).then((buf) => {
+        if (buf) startNode(buf);
+      });
+    }
   }
 
   get enabled() {
@@ -101,6 +194,7 @@ class SoundEngine {
 
   setSfxEnabled(enabled) {
     this.sfxEnabled = Boolean(enabled);
+    if (!this.sfxEnabled) this.stopClips(0.08);
     writePref('edo_sfx_enabled', this.sfxEnabled);
     this._notify();
   }
@@ -426,30 +520,25 @@ class SoundEngine {
   }
 
   playRoundStart() {
-    this.playTone(110, 0.25, 'sine', 0.24, 52);
-    this.playNoise(0.14, 0.16, 400, 'lowpass');
-    this.playTone(440, 0.16, 'triangle', 0.16, null, 0.06);
-    this.playTone(659.25, 0.22, 'triangle', 0.16, null, 0.18);
+    this.playNoise(0.14, 0.14, 420, 'lowpass');
+    this.playCustomClip('start', 0.98, ['kill', 'win']);
   }
 
   playFightGo() {
-    this.playTone(196, 0.28, 'sawtooth', 0.18, 185);
-    this.playTone(587.33, 0.28, 'triangle', 0.19, 880);
-    this.playNoise(0.16, 0.18, 1100, 'bandpass');
+    this.playTone(196, 0.24, 'sawtooth', 0.16, 185);
+    this.playTone(587.33, 0.24, 'triangle', 0.17, 880);
+    this.playNoise(0.14, 0.16, 1100, 'bandpass');
   }
 
   playKO(loserChar = 'itachi', panX = 0, loserSlot = null) {
-    this.playNoise(0.44, 0.38, 420, 'lowpass', 0, panX);
-    this.playTone(188, 0.48, 'sawtooth', 0.28, 28, 0, panX);
-    this.playTone(95, 0.56, 'sine', 0.32, 22, 0.08, panX);
+    this.playNoise(0.32, 0.28, 420, 'lowpass', 0, panX);
+    this.playTone(150, 0.36, 'sawtooth', 0.22, 28, 0, panX);
     this.playCharacterVoice(loserChar, 'ko', panX, loserSlot);
+    this.playCustomClip('kill', 1.0, ['start']);
   }
 
   playVictory(winnerChar = 'naruto', panX = 0, winnerSlot = null) {
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((n, i) => {
-      this.playTone(n, 0.30, 'triangle', 0.17, null, i * 0.11, panX);
-    });
+    this.playCustomClip('win', 1.0, ['start', 'kill']);
     this.playCharacterVoice(winnerChar, 'victory', panX, winnerSlot);
   }
 

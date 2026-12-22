@@ -567,6 +567,7 @@ export class ShadowDuelGame {
 
   backToMenu() {
     if (this.mode === 'wifi') this.net.leaveRoom();
+    sound.stopClips(0.08);
     this.gameState = 'menu';
     this.ui.hud.classList.add('hidden');
     this.ui.pauseScreen.classList.add('hidden');
