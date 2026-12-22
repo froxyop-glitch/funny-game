@@ -60,7 +60,6 @@ const VOICE_PROFILES = {
 
 const CUSTOM_SFX_URLS = {
   start: './assets/sfx_start.mp3',
-  kill: './assets/sfx_kill.mp3',
   win: './assets/sfx_win.mp3',
 };
 
@@ -521,7 +520,7 @@ class SoundEngine {
 
   playRoundStart() {
     this.playNoise(0.14, 0.14, 420, 'lowpass');
-    this.playCustomClip('start', 0.98, ['kill', 'win']);
+    this.playCustomClip('start', 0.98, ['win']);
   }
 
   playFightGo() {
@@ -531,14 +530,15 @@ class SoundEngine {
   }
 
   playKO(loserChar = 'itachi', panX = 0, loserSlot = null) {
-    this.playNoise(0.32, 0.28, 420, 'lowpass', 0, panX);
-    this.playTone(150, 0.36, 'sawtooth', 0.22, 28, 0, panX);
+    this.stopClip('start', 0.08);
+    this.playNoise(0.44, 0.38, 420, 'lowpass', 0, panX);
+    this.playTone(188, 0.48, 'sawtooth', 0.28, 28, 0, panX);
+    this.playTone(95, 0.56, 'sine', 0.32, 22, 0.08, panX);
     this.playCharacterVoice(loserChar, 'ko', panX, loserSlot);
-    this.playCustomClip('kill', 1.0, ['start']);
   }
 
   playVictory(winnerChar = 'naruto', panX = 0, winnerSlot = null) {
-    this.playCustomClip('win', 1.0, ['start', 'kill']);
+    this.playCustomClip('win', 1.0, ['start']);
     this.playCharacterVoice(winnerChar, 'victory', panX, winnerSlot);
   }
 
