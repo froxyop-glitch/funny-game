@@ -121,6 +121,7 @@ const HERO_META = {
   naruto: { full: 'Naruto Uzumaki', short: 'Naruto' },
   itachi: { full: 'Itachi Uchiha', short: 'Itachi' },
   zyrethia: { full: 'Zyrethia', short: 'Zyrethia' },
+  doom: { full: 'Victor Von Doom', short: 'Dr. Doom' },
 };
 
 function heroName(id) {
@@ -133,7 +134,8 @@ function heroShort(id) {
 
 function pickOpponentHero(p1Id) {
   if (p1Id === 'naruto') return 'itachi';
-  if (p1Id === 'zyrethia') return 'itachi';
+  if (p1Id === 'zyrethia') return 'doom';
+  if (p1Id === 'doom') return 'zyrethia';
   return 'naruto';
 }
 

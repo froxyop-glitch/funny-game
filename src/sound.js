@@ -47,6 +47,15 @@ const VOICE_PROFILES = {
       [660, 1840],
     ],
   },
+  doom: {
+    baseFreq: 96,
+    jitter: 0.06,
+    formants: [
+      [430, 860],
+      [390, 960],
+      [360, 780],
+    ],
+  },
 };
 
 class SoundEngine {
@@ -55,8 +64,8 @@ class SoundEngine {
     this.masterGain = null;
     this.sfxEnabled = readPref('edo_sfx_enabled', true);
     this._listeners = new Set();
-    this._lastStepTs = { naruto: 0, itachi: 0, zyrethia: 0, 1: 0, 2: 0 };
-    this._lastVoiceTs = { naruto: 0, itachi: 0, zyrethia: 0, 1: 0, 2: 0 };
+    this._lastStepTs = { naruto: 0, itachi: 0, zyrethia: 0, doom: 0, 1: 0, 2: 0 };
+    this._lastVoiceTs = { naruto: 0, itachi: 0, zyrethia: 0, doom: 0, 1: 0, 2: 0 };
 
     this._bindAutoUnlock();
   }
@@ -181,7 +190,7 @@ class SoundEngine {
   }
 
   /**
-   * AI-automated procedural vocal tract formant synthesis per hero ('naruto' | 'itachi' | 'zyrethia').
+   * AI-automated procedural vocal tract formant synthesis per hero ('naruto' | 'itachi' | 'zyrethia' | 'doom').
    * Produces distinct effort grunts, kiais, hurt winces, block braces, and KO shouts without external audio.
    */
   playCharacterVoice(charId = 'naruto', kind = 'jab', panX = 0, slotKey = null) {
@@ -317,7 +326,7 @@ class SoundEngine {
     if (nowMs - (this._lastStepTs[key] || 0) < interval) return;
     this._lastStepTs[key] = nowMs;
 
-    const pitchShift = charId === 'itachi' ? 0.88 : charId === 'zyrethia' ? 1.18 : 1.05;
+    const pitchShift = charId === 'doom' ? 0.72 : charId === 'itachi' ? 0.88 : charId === 'zyrethia' ? 1.18 : 1.05;
     this.playTone((running ? 124 : 96) * pitchShift * (0.94 + Math.random() * 0.12), 0.055, 'triangle', running ? 0.085 : 0.055, 38, 0, panX);
     this.playNoise(0.045, running ? 0.065 : 0.04, 620, 'lowpass', 0, panX);
     if (running) this.playClothRustle(panX, false);

@@ -252,6 +252,7 @@ const HERO_LABELS = {
   naruto: 'Naruto',
   itachi: 'Itachi',
   zyrethia: 'Zyrethia',
+  doom: 'Dr. Doom',
 };
 
 function normalizeHeroId(id, fallback = 'naruto') {

@@ -54,6 +54,22 @@ const HEROES = {
     auraColor: 0xa855f7,
     shadowGlow: 0x3b0764,
   },
+  doom: {
+    id: 'doom',
+    name: 'Dr. Doom',
+    file: './assets/char_doom.glb',
+    moveSpeed: 3.92,
+    dashSpeed: 8.9,
+    punchDmg: 12,
+    uppercutDmg: 18,
+    kickDmg: 16,
+    lowKickDmg: 14,
+    jumpKickDmg: 18,
+    specialDmg: 34,
+    kickRange: 1.86,
+    auraColor: 0x22c55e,
+    shadowGlow: 0x052e16,
+  },
 };
 
 const MOVES = {
@@ -273,16 +289,19 @@ export class ShadowDuelGame {
     this.scene.add(arenaGltf.scene);
     this._addArenaFloorMarkers();
 
-    setProg(44, 'Loading Naruto Uzumaki rigged fighter…');
+    setProg(38, 'Loading Naruto Uzumaki rigged fighter…');
     this.glbBuffers.naruto = await (await fetch(HEROES.naruto.file)).arrayBuffer();
     await this._ensureSlotModel(1, 'naruto');
 
-    setProg(68, 'Loading Itachi Uchiha rigged fighter…');
+    setProg(58, 'Loading Itachi Uchiha rigged fighter…');
     this.glbBuffers.itachi = await (await fetch(HEROES.itachi.file)).arrayBuffer();
     await this._ensureSlotModel(2, 'itachi');
 
-    setProg(88, 'Loading Zyrethia (Onyx Ghostblade) rigged fighter…');
+    setProg(76, 'Loading Zyrethia (Onyx Ghostblade) rigged fighter…');
     this.glbBuffers.zyrethia = await (await fetch(HEROES.zyrethia.file)).arrayBuffer();
+
+    setProg(92, 'Loading Victor Von Doom rigged fighter…');
+    this.glbBuffers.doom = await (await fetch(HEROES.doom.file)).arrayBuffer();
 
     await this.setupMatchFighters('naruto', 'itachi');
     this.gameState = 'menu';
@@ -326,7 +345,7 @@ export class ShadowDuelGame {
         obj.castShadow = true;
         obj.receiveShadow = true;
         obj.frustumCulled = false;
-        if (obj.material?.isMeshStandardMaterial && charId === 'zyrethia') {
+        if (obj.material?.isMeshStandardMaterial && (charId === 'zyrethia' || charId === 'doom')) {
           obj.material.envMapIntensity = 1.35;
         }
         obj.userData.origMat = obj.material;

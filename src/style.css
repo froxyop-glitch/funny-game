@@ -134,8 +134,8 @@ h2 {
 
 .char-select {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
   margin-bottom: 12px;
 }
 
@@ -171,6 +171,10 @@ h2 {
   color: #d8b4fe;
 }
 
+.doom-card .char-badge {
+  color: #86efac;
+}
+
 .char-card.naruto-card.active {
   border-color: #f59e0b;
   background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(234, 88, 12, 0.08));
@@ -187,6 +191,12 @@ h2 {
   border-color: #a855f7;
   background: linear-gradient(135deg, rgba(168, 85, 247, 0.24), rgba(15, 23, 42, 0.25));
   box-shadow: 0 0 20px rgba(168, 85, 247, 0.28);
+}
+
+.char-card.doom-card.active {
+  border-color: #22c55e;
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.22), rgba(6, 78, 59, 0.22));
+  box-shadow: 0 0 20px rgba(34, 197, 94, 0.26);
 }
 
 .char-title {
