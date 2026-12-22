@@ -464,7 +464,7 @@ export class ShadowDuelGame {
   }
 
   async startMatch({ mode, p1Char, p2Char, mySlot = 1, aiDifficulty = 'medium' }) {
-    this.mode = mode === 'wifi' ? 'wifi' : 'solo';
+    this.mode = (mode === 'wifi' || mode === 'online') ? 'wifi' : 'solo';
     this.aiDifficulty = aiDifficulty;
     this.mySlot = mySlot;
     this.round = 1;
@@ -753,7 +753,7 @@ export class ShadowDuelGame {
 
     this.net.on('peer_left', () => {
       if (this.mode === 'wifi' && (this.gameState === 'fighting' || this.gameState === 'ended')) {
-        this.showToast('Opponent left the Wi-Fi room', 2.8);
+        this.showToast(`Opponent left Room ${this.net.roomCode || ''}`.trim(), 2.8);
         setTimeout(() => this.backToMenu(), 1200);
       }
     });
@@ -1014,7 +1014,7 @@ export class ShadowDuelGame {
     if (this.ui.endSummary) {
       this.ui.endSummary.textContent =
         this.mode === 'wifi'
-          ? 'Both fighters can tap Rematch to fight again over Wi-Fi!'
+          ? 'Both fighters can tap Request Rematch to fight again!'
           : 'Shadow Fight Victory at the DATM Campus Gate Arena!';
     }
     if (this.ui.btnPlayAgain) {
@@ -1519,7 +1519,8 @@ export class ShadowDuelGame {
     }
 
     if (this.ui.hudNetPill && this.mode === 'wifi') {
-      this.ui.hudNetPill.textContent = `Wi-Fi ${this.net.pingMs || '--'}ms`;
+      const tag = this.net.roomCode ? `ROOM ${this.net.roomCode}` : 'ONLINE';
+      this.ui.hudNetPill.textContent = `${tag} · ${this.net.pingMs || '--'}ms`;
     }
   }
 

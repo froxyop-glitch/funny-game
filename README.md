@@ -1,6 +1,6 @@
 # Shadow Arena: DATM Gate (3D Fighting Game)
 
-A cross-platform **2.5D Shadow Fight–inspired 3D fighting game** featuring **Naruto Uzumaki**, **Itachi Uchiha**, **Zyrethia (The Onyx Ghostblade)**, and **Victor Von Doom** inside a 3D recreation of the **DATM Campus Gate** arena—with **Solo vs AI** (Genin / Jonin / Shadow Kage) and **1v1 Same-Wi-Fi Multiplayer** across PC and mobile browsers.
+A cross-platform **2.5D Shadow Fight–inspired 3D fighting game** featuring **Naruto Uzumaki**, **Itachi Uchiha**, **Zyrethia (The Onyx Ghostblade)**, and **Victor Von Doom** inside a 3D recreation of the **DATM Campus Gate** arena—with **Solo vs AI** (Genin / Jonin / Shadow Kage) and **1v1 Online Room ID Multiplayer** (WebRTC P2P across any network + local WS) across PC and mobile browsers.
 
 ![Shadow Arena at DATM Gate](docs/screenshots/arena-pc.png)
 
@@ -23,7 +23,7 @@ A cross-platform **2.5D Shadow Fight–inspired 3D fighting game** featuring **N
 - **Physics & Combat Engine:** Smooth acceleration/friction inertia, hang-time jump arcs, Uppercut air-juggle ground bounces, volume-preserving jump/landing squash & recoil tilt, spring-damped cone Wall Slams (`WALL SLAM! +5`), simultaneous fist clashes (`CLASH!`), crouching ducking, and Shadow Slow-Mo K.O.
 - **3D DATM Campus Gate Mat (`datm_arena.glb`):** Checkered entrance apron, open blue/white/gold picket gates, brown/yellow/blue walls, green corrugated upper fascia, red `DATM` security booth, 3-story campus facade, pine trees, and reactive boundary cones.
 - **AI-Automated Character Sound FX Engine:** Spatialized stereo Web Audio character voice formant synthesizer (tenor kiai/efforts/winces for Naruto, baritone vocals for Itachi, sharp alto/soprano voice for Zyrethia, deep iron-masked bass for Victor Von Doom) paired with dynamic velocity-scaled footsteps, landings, bounces, cloth rustles, clashes, and impact foley (no background music).
-- **Streamlined Solo & 1v1 Wi-Fi Mode:** Fight AI solo or host/join a 1v1 room over your local Wi-Fi using built-in RFC 6455 WebSockets (`/ws`) with Open Rooms discovery and `?room=CODE` links.
+- **1v1 Online Room ID Multiplayer:** Create a Room ID (`1V1 ONLINE · ROOM ID`) and share it with a friend on any network (or host `dist/` on Netlify) via PeerJS WebRTC DataChannels, with `?room=ID` quick-join links and local Node WebSocket fallback.
 
 ---
 
@@ -34,8 +34,7 @@ npm install
 npm run dev
 ```
 
-- **PC:** Open `http://localhost:5173/`
-- **Mobile / Another PC on the same Wi-Fi:** Open `http://<LAN-IP>:5173/` (printed in terminal and shown in the 1v1 Wi-Fi Lobby tab).
+- Open `http://localhost:5173/` (or deploy `dist/` directly to Netlify!), pick a hero, open **1V1 ONLINE · ROOM ID**, and click **Create Room ID** or enter a friend's **Room ID**.
 
 ---
 

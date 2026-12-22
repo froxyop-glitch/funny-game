@@ -351,7 +351,10 @@ function handleWsMessage(client, msg) {
 
   if (msg.type === 'create_room') {
     leaveCurrentRoom(client);
-    const code = makeRoomCode();
+    const pref = typeof msg.preferredCode === 'string'
+      ? msg.preferredCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12)
+      : '';
+    const code = pref.length >= 4 && !rooms.has(pref) ? pref : makeRoomCode();
     const charId = normalizeHeroId(msg.charId, 'naruto');
     const name = String(msg.name || 'Player 1').slice(0, 20);
     const room = {
@@ -382,7 +385,7 @@ function handleWsMessage(client, msg) {
     const code = String(msg.code || '').trim().toUpperCase();
     const room = rooms.get(code);
     if (!room) {
-      wsSend(client, { type: 'error', reason: `Room "${code}" not found on this network.` });
+      wsSend(client, { type: 'error', reason: `Room ID "${code}" not found.` });
       return;
     }
     if (room.players[2] && room.players[2].client !== client) {
@@ -411,7 +414,7 @@ function handleWsMessage(client, msg) {
 
   const room = client.roomCode ? rooms.get(client.roomCode) : null;
   if (!room) {
-    wsSend(client, { type: 'error', reason: 'Not in a Wi-Fi room.' });
+    wsSend(client, { type: 'error', reason: 'Not in a Room.' });
     return;
   }
 
@@ -427,7 +430,7 @@ function handleWsMessage(client, msg) {
 
   if (msg.type === 'start_match') {
     if (!room.players[1] || !room.players[2]) {
-      wsSend(client, { type: 'error', reason: 'Waiting for Player 2 to join over Wi-Fi.' });
+      wsSend(client, { type: 'error', reason: 'Waiting for Player 2 to join with Room ID.' });
       return;
     }
     room.phase = 'fighting';
@@ -490,9 +493,10 @@ function handleWsMessage(client, msg) {
 const server = http.createServer((req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
 
-  if (urlPath === '/api/lan-info') {
+  if (urlPath === '/api/lan-info' || urlPath === '/api/server-info') {
     const lanList = getLanUrls();
     const body = JSON.stringify({
+      hasWs: true,
       port,
       lanUrls: lanList,
       primaryUrl: lanList[0]?.url || `http://localhost:${port}`,
@@ -595,9 +599,9 @@ server.on('upgrade', (req, socket) => {
 });
 
 server.listen(port, '0.0.0.0', () => {
-  console.log('Shadow Arena 3D: DATM Gate (Wi-Fi 1v1) running on:');
+  console.log('Shadow Arena 3D: DATM Gate (Online Room ID + Local WS) running on:');
   console.log(`  PC:     http://localhost:${port}/`);
   for (const l of getLanUrls()) {
-    console.log(`  Wi-Fi (${l.iface}): ${l.url}/`);
+    console.log(`  LAN (${l.iface}): ${l.url}/`);
   }
 });

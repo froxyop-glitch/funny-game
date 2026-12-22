@@ -44,7 +44,7 @@
           <div id="hud-round-label" class="round-label">ROUND 1</div>
           <div id="hud-timer" class="round-clock">99</div>
           <div class="hud-mini-actions">
-            <span id="hud-net-pill" class="net-pill hidden">Wi-Fi 12ms</span>
+            <span id="hud-net-pill" class="net-pill hidden">ROOM · --ms</span>
             <button id="btn-hud-style" class="pill-btn" title="Switch 3D / Shadow Silhouette Style">3D Mode</button>
             <button id="btn-hud-sfx" class="pill-btn active" title="Character & Fight SFX On/Off">SFX: ON</button>
             <button id="btn-touch-toggle" class="pill-btn" title="Toggle Touch Controls">Touch</button>
@@ -113,12 +113,12 @@
       </div>
     </div>
 
-    <!-- Shinobi Shadow Lobby -->
+    <!-- Shadow Lobby -->
     <div id="menu-screen" class="overlay hidden">
       <div class="panel panel-wide shinobi-panel">
-        <div class="badge">DATM CAMPUS MAT · SOLO &amp; 1V1 WI-FI</div>
+        <div class="badge">DATM CAMPUS MAT · SOLO &amp; 1V1 ROOM ID</div>
         <h1>Shadow Arena: DATM Gate</h1>
-        <p class="subtitle">Interactive Shadow-Fight combat inside the 3D DATM Gate arena. Fight Solo against AI or challenge a friend 1v1 on the same Wi-Fi.</p>
+        <p class="subtitle">Interactive Shadow-Fight combat inside the 3D DATM Gate arena. Fight Solo against AI or battle anyone 1v1 using a Room ID.</p>
 
         <!-- Stage & Style / Audio Bar -->
         <div class="lobby-toolbar">
@@ -152,10 +152,10 @@
           </button>
         </div>
 
-        <!-- Streamlined Solo / 1v1 Mode Switcher -->
+        <!-- Streamlined Solo / 1v1 Room ID Switcher -->
         <div class="mode-tabs">
           <button id="tab-solo" class="mode-tab active">SOLO VS AI</button>
-          <button id="tab-wifi" class="mode-tab">1V1 WI-FI MULTIPLAYER</button>
+          <button id="tab-room" class="mode-tab">1V1 ONLINE · ROOM ID</button>
         </div>
 
         <!-- Solo AI Panel -->
@@ -169,36 +169,31 @@
           <button id="btn-start-solo" class="primary-btn cta-full">ENTER ARENA · START SOLO DUEL</button>
         </div>
 
-        <!-- 1v1 Wi-Fi LAN Panel -->
-        <div id="panel-wifi" class="mode-panel wifi-box hidden">
-          <div class="wifi-head">
-            <span class="wifi-dot" id="ws-dot"></span>
-            <strong>1v1 Wi-Fi Arena (Same Network)</strong>
-            <span id="lan-ip-label" class="lan-ip">Detecting LAN URL…</span>
+        <!-- 1v1 Online Room ID Panel -->
+        <div id="panel-room" class="mode-panel room-box hidden">
+          <div class="room-head">
+            <span class="status-dot" id="ws-dot"></span>
+            <strong>1v1 Online Arena (Room ID)</strong>
+            <span id="net-mode-label" class="net-tag">P2P Global · Any Network</span>
           </div>
 
-          <div id="wifi-idle-controls">
+          <div id="room-idle-controls">
             <div class="menu-btns">
-              <button id="btn-wifi-host" class="primary-btn">Host 1v1 Room</button>
+              <button id="btn-room-host" class="primary-btn">Create Room ID</button>
               <div class="join-row">
-                <input id="input-room-code" type="text" maxlength="6" placeholder="CODE" autocomplete="off" />
-                <button id="btn-wifi-join" class="secondary-btn">Join Code</button>
+                <input id="input-room-code" type="text" maxlength="12" placeholder="ROOM ID" autocomplete="off" />
+                <button id="btn-room-join" class="secondary-btn">Join Room</button>
               </div>
             </div>
-            <div id="open-rooms-wrap" class="open-rooms-wrap">
-              <div class="open-rooms-header">
-                <span>Open 1v1 Rooms on Your Wi-Fi:</span>
-                <button id="btn-refresh-rooms" class="tiny-btn">↻ Refresh</button>
-              </div>
-              <div id="open-rooms-list" class="open-rooms-list">
-                <span class="muted">No active rooms yet — tap Host 1v1 Room!</span>
-              </div>
-            </div>
+            <p class="room-hint">Share your generated Room ID with a friend anywhere — no same Wi-Fi needed.</p>
           </div>
 
-          <div id="wifi-room-controls" class="hidden">
+          <div id="room-active-controls" class="hidden">
             <div class="room-banner">
-              <div>Room Code: <strong id="lobby-room-code" class="code-big">----</strong></div>
+              <div class="room-id-row">
+                <span>Room ID: <strong id="lobby-room-code" class="code-big">-----</strong></span>
+                <button id="btn-copy-code" class="tiny-btn">Copy ID</button>
+              </div>
               <div id="lobby-slot-text" class="muted">You are P1 (Host)</div>
             </div>
             <div class="invite-row">
@@ -207,12 +202,12 @@
             </div>
             <div id="lobby-players" class="lobby-players"></div>
             <div class="menu-btns">
-              <button id="btn-wifi-start" class="primary-btn" disabled>Waiting for P2…</button>
-              <button id="btn-wifi-leave" class="secondary-btn">Leave Room</button>
+              <button id="btn-room-start" class="primary-btn" disabled>Waiting for P2…</button>
+              <button id="btn-room-leave" class="secondary-btn">Leave Room</button>
             </div>
           </div>
 
-          <div id="wifi-error" class="wifi-error hidden"></div>
+          <div id="room-error" class="room-error hidden"></div>
         </div>
       </div>
     </div>
@@ -245,6 +240,7 @@
       </div>
     </div>
 
+    <script src="./vendor/peerjs/peerjs.min.js"></script>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

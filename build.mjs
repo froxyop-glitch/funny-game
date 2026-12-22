@@ -32,6 +32,14 @@ fs.copyFileSync(
   path.join(vendorUtils, 'BufferGeometryUtils.js')
 );
 
+// Copy standalone PeerJS UMD bundle for cross-network WebRTC Room ID multiplayer
+const vendorPeer = path.join(dist, 'vendor', 'peerjs');
+fs.mkdirSync(vendorPeer, { recursive: true });
+fs.copyFileSync(
+  path.join(root, 'node_modules', 'peerjs', 'dist', 'peerjs.min.js'),
+  path.join(vendorPeer, 'peerjs.min.js')
+);
+
 // Copy app entry & src
 fs.copyFileSync(path.join(root, 'index.html'), path.join(dist, 'index.html'));
 fs.cpSync(path.join(root, 'src'), path.join(dist, 'src'), { recursive: true });

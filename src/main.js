@@ -1,7 +1,7 @@
-/** Shadow Arena Lobby, Mode Tabs (Solo AI / 1v1 Wi-Fi), Style & Audio glue. */
+/** Shadow Arena Lobby, Mode Tabs (Solo AI / 1v1 Room ID), Style & Audio glue. */
 
 import { ShadowDuelGame } from './game.js';
-import { LanNetClient } from './net.js';
+import { RoomNetClient } from './net.js';
 import { sound } from './sound.js';
 
 const ui = {
@@ -63,57 +63,56 @@ const ui = {
   btnEndMenu: document.getElementById('btn-end-menu'),
 };
 
-const net = new LanNetClient();
+const net = new RoomNetClient();
 const canvas = document.getElementById('game-canvas');
 const game = new ShadowDuelGame(canvas, ui, net);
 
 let selectedChar = 'naruto';
 let selectedDiff = 'medium';
-let primaryLanOrigin = location.origin;
 
 const wsDot = document.getElementById('ws-dot');
-const lanIpLabel = document.getElementById('lan-ip-label');
 const tabSolo = document.getElementById('tab-solo');
-const tabWifi = document.getElementById('tab-wifi');
+const tabRoom = document.getElementById('tab-room');
 const panelSolo = document.getElementById('panel-solo');
-const panelWifi = document.getElementById('panel-wifi');
-const wifiIdleControls = document.getElementById('wifi-idle-controls');
-const wifiRoomControls = document.getElementById('wifi-room-controls');
+const panelRoom = document.getElementById('panel-room');
+const roomIdleControls = document.getElementById('room-idle-controls');
+const roomActiveControls = document.getElementById('room-active-controls');
 const lobbyRoomCode = document.getElementById('lobby-room-code');
 const lobbySlotText = document.getElementById('lobby-slot-text');
 const inviteUrlInput = document.getElementById('invite-url-input');
 const lobbyPlayers = document.getElementById('lobby-players');
-const openRoomsList = document.getElementById('open-rooms-list');
-const wifiError = document.getElementById('wifi-error');
+const roomError = document.getElementById('room-error');
 const inputRoomCode = document.getElementById('input-room-code');
-const btnWifiStart = document.getElementById('btn-wifi-start');
+const btnRoomStart = document.getElementById('btn-room-start');
+const btnRoomHost = document.getElementById('btn-room-host');
+const btnRoomJoin = document.getElementById('btn-room-join');
 
 function setModeTab(tab) {
-  const isWifi = tab === 'wifi';
-  tabSolo?.classList.toggle('active', !isWifi);
-  tabWifi?.classList.toggle('active', isWifi);
-  panelSolo?.classList.toggle('hidden', isWifi);
-  panelWifi?.classList.toggle('hidden', !isWifi);
+  const isRoom = tab === 'room' || tab === 'wifi';
+  tabSolo?.classList.toggle('active', !isRoom);
+  tabRoom?.classList.toggle('active', isRoom);
+  panelSolo?.classList.toggle('hidden', isRoom);
+  panelRoom?.classList.toggle('hidden', !isRoom);
 }
 
 tabSolo?.addEventListener('click', () => {
   sound.playSwitch();
   setModeTab('solo');
 });
-tabWifi?.addEventListener('click', () => {
+tabRoom?.addEventListener('click', () => {
   sound.playSwitch();
-  setModeTab('wifi');
-  net.listRooms().catch(() => {});
+  setModeTab('room');
+  net.detectCapabilities().catch(() => {});
 });
 
-function showWifiError(msg) {
-  if (!wifiError) return;
+function showRoomError(msg) {
+  if (!roomError) return;
   if (!msg) {
-    wifiError.classList.add('hidden');
-    wifiError.textContent = '';
+    roomError.classList.add('hidden');
+    roomError.textContent = '';
   } else {
-    wifiError.textContent = msg;
-    wifiError.classList.remove('hidden');
+    roomError.textContent = msg;
+    roomError.classList.remove('hidden');
   }
 }
 
@@ -139,60 +138,39 @@ function pickOpponentHero(p1Id) {
   return 'naruto';
 }
 
-function renderOpenRooms(rooms) {
-  if (!openRoomsList) return;
-  if (!rooms || rooms.length === 0) {
-    openRoomsList.innerHTML = '<span class="muted">No active rooms yet — tap Host 1v1 Room!</span>';
-    return;
-  }
-  openRoomsList.innerHTML = '';
-  for (const r of rooms) {
-    const btn = document.createElement('button');
-    btn.className = 'room-chip';
-    const hName = heroShort(r.hostChar);
-    btn.textContent = r.count >= 2 ? `Room ${r.code} (Full)` : `Join ${r.code} · ${hName} (${r.count}/2)`;
-    btn.disabled = r.count >= 2;
-    btn.addEventListener('click', () => {
-      showWifiError('');
-      net.joinRoom(r.code, selectedChar, 'Mobile/LAN').catch((err) => showWifiError(err.message));
-    });
-    openRoomsList.appendChild(btn);
-  }
-}
-
 function renderRoomLobby(roomState) {
   if (!roomState) {
-    wifiIdleControls?.classList.remove('hidden');
-    wifiRoomControls?.classList.add('hidden');
+    roomIdleControls?.classList.remove('hidden');
+    roomActiveControls?.classList.add('hidden');
     return;
   }
-  setModeTab('wifi');
-  wifiIdleControls?.classList.add('hidden');
-  wifiRoomControls?.classList.remove('hidden');
+  setModeTab('room');
+  roomIdleControls?.classList.add('hidden');
+  roomActiveControls?.classList.remove('hidden');
   if (lobbyRoomCode) lobbyRoomCode.textContent = roomState.code;
   if (lobbySlotText) lobbySlotText.textContent = net.slot === 1 ? 'You are P1 (Host)' : 'You are P2 (Guest)';
-  if (inviteUrlInput) inviteUrlInput.value = `${primaryLanOrigin}/?room=${roomState.code}`;
+  if (inviteUrlInput) inviteUrlInput.value = `${location.origin}/?room=${roomState.code}`;
 
   if (lobbyPlayers) {
     const slots = [0, 1].map((idx) => {
       const p = roomState.players[idx];
-      if (!p) return `<div class="lobby-slot"><strong>P${idx + 1}:</strong> <span class="muted">Waiting on Wi-Fi…</span></div>`;
+      if (!p) return `<div class="lobby-slot"><strong>P${idx + 1}:</strong> <span class="muted">Share Room ID…</span></div>`;
       return `<div class="lobby-slot"><strong>P${p.slot}${p.slot === net.slot ? ' (You)' : ''}:</strong> ${heroName(p.charId)}</div>`;
     });
     lobbyPlayers.innerHTML = slots.join('');
   }
 
   const readyCount = roomState.players.filter(Boolean).length;
-  if (btnWifiStart) {
+  if (btnRoomStart) {
     if (readyCount < 2) {
-      btnWifiStart.disabled = true;
-      btnWifiStart.textContent = 'Waiting for P2…';
+      btnRoomStart.disabled = true;
+      btnRoomStart.textContent = 'Waiting for P2…';
     } else if (net.slot === 1) {
-      btnWifiStart.disabled = false;
-      btnWifiStart.textContent = 'Start 1v1 Fight!';
+      btnRoomStart.disabled = false;
+      btnRoomStart.textContent = 'Start 1v1 Fight!';
     } else {
-      btnWifiStart.disabled = true;
-      btnWifiStart.textContent = 'Host starting soon…';
+      btnRoomStart.disabled = true;
+      btnRoomStart.textContent = 'Host starting soon…';
     }
   }
 }
@@ -226,59 +204,86 @@ document.getElementById('btn-start-solo')?.addEventListener('click', () => {
   game.startMatch({ mode: 'solo', p1Char: selectedChar, p2Char: cpuChar, mySlot: 1, aiDifficulty: selectedDiff });
 });
 
-// Wi-Fi 1v1 actions
-document.getElementById('btn-wifi-host')?.addEventListener('click', () => {
-  showWifiError('');
-  net.createRoom(selectedChar, 'Host').catch((err) => showWifiError(err.message));
+// Online Room ID 1v1 actions
+btnRoomHost?.addEventListener('click', async () => {
+  showRoomError('');
+  btnRoomHost.disabled = true;
+  btnRoomHost.textContent = 'Creating Room…';
+  try {
+    await net.createRoom(selectedChar, 'Host');
+  } catch (err) {
+    showRoomError(err.message);
+  } finally {
+    btnRoomHost.disabled = false;
+    btnRoomHost.textContent = 'Create Room ID';
+  }
 });
 
-document.getElementById('btn-wifi-join')?.addEventListener('click', () => {
+btnRoomJoin?.addEventListener('click', async () => {
   const code = (inputRoomCode?.value || '').trim().toUpperCase();
   if (!code) {
-    showWifiError('Enter a 4-letter Room Code or tap an Open Room below.');
+    showRoomError('Enter the Room ID shared by Player 1.');
     return;
   }
-  showWifiError('');
-  net.joinRoom(code, selectedChar, 'Guest').catch((err) => showWifiError(err.message));
+  showRoomError('');
+  btnRoomJoin.disabled = true;
+  btnRoomJoin.textContent = 'Joining…';
+  try {
+    await net.joinRoom(code, selectedChar, 'Guest');
+  } catch (err) {
+    showRoomError(err.message);
+  } finally {
+    btnRoomJoin.disabled = false;
+    btnRoomJoin.textContent = 'Join Room';
+  }
 });
 
-document.getElementById('btn-refresh-rooms')?.addEventListener('click', () => {
-  net.listRooms().catch(() => {});
+inputRoomCode?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') btnRoomJoin?.click();
+});
+
+document.getElementById('btn-copy-code')?.addEventListener('click', async () => {
+  const code = lobbyRoomCode?.textContent || '';
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    game.showToast(`Copied Room ID: ${code}`);
+  } catch {
+    game.showToast(`Room ID: ${code}`);
+  }
 });
 
 document.getElementById('btn-copy-invite')?.addEventListener('click', async () => {
   if (!inviteUrlInput) return;
   try {
     await navigator.clipboard.writeText(inviteUrlInput.value);
-    game.showToast('Copied Wi-Fi Invite URL!');
+    game.showToast('Copied Room Invite Link!');
   } catch {
     inviteUrlInput.select();
     document.execCommand('copy');
   }
 });
 
-btnWifiStart?.addEventListener('click', () => net.startMatch());
+btnRoomStart?.addEventListener('click', () => net.startMatch());
 
-document.getElementById('btn-wifi-leave')?.addEventListener('click', () => {
+document.getElementById('btn-room-leave')?.addEventListener('click', () => {
   net.leaveRoom();
   renderRoomLobby(null);
 });
 
-// WebSocket lifecycle events
+// Room connection & signaling lifecycle events
 net.on('status', ({ connected }) => wsDot?.classList.toggle('online', connected));
-net.on('hello', ({ rooms }) => renderOpenRooms(rooms));
-net.on('room_list', ({ rooms }) => renderOpenRooms(rooms));
 net.on('room_created', ({ roomState }) => renderRoomLobby(roomState));
 net.on('room_joined', ({ roomState }) => renderRoomLobby(roomState));
 net.on('peer_joined', ({ roomState }) => renderRoomLobby(roomState));
 net.on('room_state', ({ roomState }) => renderRoomLobby(roomState));
 net.on('peer_left', ({ roomState }) => renderRoomLobby(roomState));
-net.on('error', ({ reason }) => showWifiError(reason));
+net.on('error', ({ reason }) => showRoomError(reason));
 
 net.on('match_start', ({ roomState }) => {
   const p1 = roomState.players[0]?.charId || 'naruto';
   const p2 = roomState.players[1]?.charId || 'itachi';
-  game.startMatch({ mode: 'wifi', p1Char: p1, p2Char: p2, mySlot: net.slot });
+  game.startMatch({ mode: 'online', p1Char: p1, p2Char: p2, mySlot: net.slot });
 });
 
 net.on('rematch_vote', () => game.showToast('Opponent wants a Rematch!'));
@@ -353,7 +358,7 @@ ui.btnMainMenu?.addEventListener('click', () => {
   renderRoomLobby(null);
 });
 ui.btnPlayAgain?.addEventListener('click', () => {
-  if (game.mode === 'wifi') {
+  if (game.mode === 'wifi' || game.mode === 'online') {
     net.sendRematch();
     ui.btnPlayAgain.disabled = true;
     ui.btnPlayAgain.textContent = 'Waiting for opponent…';
@@ -368,21 +373,16 @@ ui.btnEndMenu?.addEventListener('click', () => {
   renderRoomLobby(null);
 });
 
-// Initialize LAN info, WS connection, and auto-join ?room=CODE links
+// Initialize room capability detection and auto-join ?room=CODE links
 (async () => {
-  const info = await net.fetchLanInfo();
-  if (info?.primaryUrl) {
-    primaryLanOrigin = info.primaryUrl;
-    if (lanIpLabel) lanIpLabel.textContent = info.primaryUrl;
-  }
   await net.connect().catch(() => {});
 
   const params = new URLSearchParams(location.search);
   const autoRoom = params.get('room');
   if (autoRoom && inputRoomCode) {
-    setModeTab('wifi');
+    setModeTab('room');
     inputRoomCode.value = autoRoom.toUpperCase();
-    net.joinRoom(autoRoom, 'auto', 'Wi-Fi Player').catch((err) => showWifiError(err.message));
+    net.joinRoom(autoRoom, 'auto', 'Challenger').catch((err) => showRoomError(err.message));
   }
 })();
 
