@@ -1,8 +1,10 @@
 /**
- * 2D Contra Arcade Sprite & Parallax DATM Warzone Renderer
- * Renders crisp retro-modern 2D fighters (Naruto, Itachi, Zyrethia, Dr. Doom),
- * Red Falcon / DATM enemy units, winged weapon capsules, Mecha-DATM Boss,
- * multi-layer parallax DATM Gate backdrop, and bridge/platform architecture.
+ * 2D Street Fighter II / Alpha Style Renderer — Large Articulated Fighter Sprites & DATM Dojo Stage
+ * Features:
+ *  - High-detail 2D articulated fighter rigs (~175px tall) for Naruto, Itachi, Zyrethia & Dr. Doom
+ *  - Street Fighter poses: Bounce Idle, Guard Step, Dash, Crouch, Punch, Shoryuken Uppercut, Roundhouse Kick,
+ *    Low Sweep, Flying Jump Kick, Hadouken Fireball Thrust, Super Freeze Beam, Block, Hit Stagger, KO Fall, Victory
+ *  - Iconic 2D DATM Campus Gate Dojo stage with perspective checkered mat, swaying cheering spectators & sunset/night CRT
  */
 
 export const HERO_PALETTES = {
@@ -11,973 +13,866 @@ export const HERO_PALETTES = {
     name: 'Naruto',
     fullName: 'Naruto Uzumaki',
     skin: '#f6c29b',
+    skinShade: '#d99a72',
     hair: '#facc15',
     primary: '#f97316',
+    primaryShade: '#c2410c',
     secondary: '#1e293b',
     accent: '#38bdf8',
     headband: '#2563eb',
-    gun: '#94a3b8',
     aura: '#38bdf8',
-    cape: '#2563eb',
-    visor: null,
+    cape: '#1d4ed8',
+    energy: '#60a5fa',
+    energyCore: '#e0f2fe',
+    scaleH: 1.0,
+    scaleW: 1.0,
   },
   itachi: {
     id: 'itachi',
     name: 'Itachi',
     fullName: 'Itachi Uchiha',
     skin: '#f1c6b1',
+    skinShade: '#c9937e',
     hair: '#0f172a',
     primary: '#111827',
+    primaryShade: '#030712',
     secondary: '#dc2626',
     accent: '#ef4444',
     headband: '#334155',
-    gun: '#cbd5e1',
     aura: '#e11d48',
-    cape: '#090d16',
-    visor: '#ef4444',
+    cape: '#0b0f19',
+    energy: '#f43f5e',
+    energyCore: '#ffe4e6',
+    scaleH: 1.03,
+    scaleW: 0.98,
   },
   zyrethia: {
     id: 'zyrethia',
     name: 'Zyrethia',
     fullName: 'Zyrethia',
     skin: '#f3d8cf',
+    skinShade: '#cda79a',
     hair: '#e2e8f0',
     primary: '#18181b',
+    primaryShade: '#09090b',
     secondary: '#a855f7',
     accent: '#d946ef',
     headband: '#7e22ce',
-    gun: '#a855f7',
     aura: '#c084fc',
     cape: '#4c1d95',
-    visor: '#c084fc',
+    energy: '#a855f7',
+    energyCore: '#fae8ff',
+    scaleH: 1.01,
+    scaleW: 0.94,
   },
   doom: {
     id: 'doom',
     name: 'Dr. Doom',
     fullName: 'Victor Von Doom',
     skin: '#94a3b8',
-    hair: '#166534',
+    skinShade: '#64748b',
+    hair: '#14532d',
     primary: '#475569',
+    primaryShade: '#334155',
     secondary: '#15803d',
     accent: '#22c55e',
     headband: '#166534',
-    gun: '#22c55e',
     aura: '#22c55e',
     cape: '#14532d',
-    visor: '#4ade80',
+    energy: '#22c55e',
+    energyCore: '#dcfce7',
+    scaleH: 1.08,
+    scaleW: 1.15,
   },
 };
 
-export const WEAPON_META = {
-  N: { code: 'N', name: 'PULSE RIFLE', color: '#fde047', glow: '#f59e0b' },
-  S: { code: 'S', name: 'SPREAD GUN', color: '#fb7185', glow: '#e11d48' },
-  L: { code: 'L', name: 'LASER BEAM', color: '#38bdf8', glow: '#0284c7' },
-  M: { code: 'M', name: 'HEAVY MG', color: '#fb923c', glow: '#ea580c' },
-  F: { code: 'F', name: 'FLAME SPIRAL', color: '#f97316', glow: '#ef4444' },
-  R: { code: 'R', name: 'RAPID FIRE', color: '#facc15', glow: '#eab308' },
-  B: { code: 'B', name: 'BARRIER SHIELD', color: '#a855f7', glow: '#c084fc' },
-};
+export const GROUND_Y = 468;
 
-// Offscreen tiled stone/checkered/palm patterns built once at startup
-let cachedPatterns = null;
-
-function ensurePatterns(ctx) {
-  if (cachedPatterns) return cachedPatterns;
-
-  // Checkered DATM stone mat tile
-  const chk = document.createElement('canvas');
-  chk.width = 32;
-  chk.height = 16;
-  const cCtx = chk.getContext('2d');
-  cCtx.fillStyle = '#e5ddd0';
-  cCtx.fillRect(0, 0, 16, 16);
-  cCtx.fillStyle = '#8b4a42';
-  cCtx.fillRect(16, 0, 16, 16);
-  cCtx.fillStyle = 'rgba(0,0,0,0.16)';
-  cCtx.fillRect(0, 12, 32, 4);
-
-  // Grated metal catwalk platform pattern
-  const cat = document.createElement('canvas');
-  cat.width = 24;
-  cat.height = 14;
-  const gCtx = cat.getContext('2d');
-  gCtx.fillStyle = '#1e293b';
-  gCtx.fillRect(0, 0, 24, 14);
-  gCtx.fillStyle = '#64748b';
-  gCtx.fillRect(0, 0, 24, 3);
-  gCtx.fillStyle = '#334155';
-  gCtx.fillRect(4, 5, 6, 6);
-  gCtx.fillRect(16, 5, 6, 6);
-
-  // Fortress metallic wall plate
-  const steel = document.createElement('canvas');
-  steel.width = 48;
-  steel.height = 48;
-  const sCtx = steel.getContext('2d');
-  sCtx.fillStyle = '#1f2937';
-  sCtx.fillRect(0, 0, 48, 48);
-  sCtx.strokeStyle = '#334155';
-  sCtx.lineWidth = 2;
-  sCtx.strokeRect(2, 2, 44, 44);
-  sCtx.fillStyle = '#475569';
-  for (const [rx, ry] of [[6, 6], [40, 6], [6, 40], [40, 40]]) {
-    sCtx.fillRect(rx, ry, 3, 3);
-  }
-
-      // Dark subterranean earth rock pattern
-  const earth = document.createElement('canvas');
-  earth.width = 48;
-  earth.height = 48;
-  const eCtx = earth.getContext('2d');
-  eCtx.fillStyle = '#332018';
-  eCtx.fillRect(0, 0, 48, 48);
-  eCtx.fillStyle = '#4a3022';
-  eCtx.fillRect(4, 4, 18, 12);
-  eCtx.fillRect(26, 20, 18, 14);
-  eCtx.fillRect(6, 28, 16, 14);
-  eCtx.fillStyle = '#241510';
-  eCtx.fillRect(24, 4, 18, 10);
-
-  cachedPatterns = {
-    checker: ctx.createPattern(chk, 'repeat'),
-    catwalk: ctx.createPattern(cat, 'repeat'),
-    steel: ctx.createPattern(steel, 'repeat'),
-    earth: ctx.createPattern(earth, 'repeat'),
-  };
-  return cachedPatterns;
+let floorCache = null;
+function ensureStagePatterns(ctx) {
+  if (floorCache) return floorCache;
+  // Crisp perspective-tiled DATM courtyard slab
+  const c = document.createElement('canvas');
+  c.width = 96;
+  c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = '#e7dfd3';
+  g.fillRect(0, 0, 48, 48);
+  g.fillRect(48, 48, 48, 48);
+  g.fillStyle = '#8b4a42';
+  g.fillRect(48, 0, 48, 48);
+  g.fillRect(0, 48, 48, 48);
+  g.strokeStyle = 'rgba(0,0,0,0.18)';
+  g.lineWidth = 2;
+  g.strokeRect(0, 0, 96, 96);
+  floorCache = { mat: ctx.createPattern(c, 'repeat') };
+  return floorCache;
 }
 
-export function drawContraBackdrop(ctx, camX, vw, vh, simTime, retroCrt = false) {
-  // 1. Sky gradient (Contra twilight sunset vs Retro 8-bit dark indigo)
-  const sky = ctx.createLinearGradient(0, 0, 0, vh * 0.78);
-  if (retroCrt) {
-    sky.addColorStop(0, '#040312');
-    sky.addColorStop(0.55, '#190a32');
-    sky.addColorStop(1, '#581c2b');
+export function drawStreetFighterStage(ctx, camX, vw, vh, simTime, superFlashAlpha = 0, shadowStyle = '3d') {
+  const isNight = shadowStyle === 'shadow';
+  const stageCenterScreen = vw * 0.5 - (camX - 640);
+
+  // 1. Dramatic Arcade Sky (SF2 Suzaku Sunset vs Night CRT Tournament)
+  const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+  if (isNight) {
+    sky.addColorStop(0, '#090314');
+    sky.addColorStop(0.55, '#2d0c24');
+    sky.addColorStop(1, '#c2410c');
   } else {
-    sky.addColorStop(0, '#0b1e3b');
-    sky.addColorStop(0.45, '#1d4d82');
-    sky.addColorStop(0.82, '#e27d4a');
-    sky.addColorStop(1, '#fbbf24');
+    sky.addColorStop(0, '#0d2b57');
+    sky.addColorStop(0.45, '#1e6091');
+    sky.addColorStop(0.82, '#f59e0b');
+    sky.addColorStop(1, '#fde68a');
   }
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, vw, vh);
 
-  // Setting / battle moon or solar disc
-  const sunX = vw * 0.72 - camX * 0.03;
-  const sunY = vh * 0.24;
-  ctx.save();
-  ctx.fillStyle = retroCrt ? 'rgba(244, 63, 94, 0.35)' : 'rgba(253, 224, 71, 0.24)';
+  // Arcade Sun / Crimson Eclipse behind DATM Gate
+  const sunX = stageCenterScreen - (camX - 640) * 0.25 + 140;
+  const sunY = 128;
+  ctx.fillStyle = isNight ? 'rgba(249, 115, 22, 0.24)' : 'rgba(254, 240, 138, 0.25)';
   ctx.beginPath();
-  ctx.arc(sunX, sunY, 72, 0, Math.PI * 2);
+  ctx.arc(sunX, sunY, 84, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = retroCrt ? '#e11d48' : '#fef08a';
+  ctx.fillStyle = isNight ? '#ea580c' : '#fef08a';
   ctx.beginPath();
-  ctx.arc(sunX, sunY, 44, 0, Math.PI * 2);
+  ctx.arc(sunX, sunY, 50, 0, Math.PI * 2);
   ctx.fill();
-  ctx.restore();
 
-  // 2. Parallax Distant Mountains (0.14x speed)
-  const mShift = -(camX * 0.14) % 360;
-  ctx.fillStyle = retroCrt ? '#110b29' : '#132a4a';
-  ctx.beginPath();
-  ctx.moveTo(0, vh);
-  for (let x = mShift - 360; x < vw + 360; x += 180) {
-    ctx.lineTo(x, vh * 0.62);
-    ctx.lineTo(x + 90, vh * 0.42);
-    ctx.lineTo(x + 180, vh * 0.64);
+  // Drifting stylized arcade clouds (slow parallax)
+  ctx.fillStyle = isNight ? 'rgba(251, 146, 60, 0.14)' : 'rgba(255, 255, 255, 0.22)';
+  for (let i = 0; i < 4; i++) {
+    const cx = ((i * 340 - camX * 0.15 + simTime * 9) % (vw + 300)) - 140;
+    const cy = 78 + (i % 2) * 34;
+    ctx.beginPath();
+    ctx.roundRect(cx, cy, 130, 22, 11);
+    ctx.roundRect(cx + 28, cy - 12, 74, 22, 11);
+    ctx.fill();
   }
-  ctx.lineTo(vw + 360, vh);
+
+  // Far pine/foothill silhouette behind gate
+  const hillShift = -(camX - 640) * 0.28;
+  ctx.fillStyle = isNight ? '#130b24' : '#183a37';
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y);
+  for (let hx = hillShift - 200; hx < vw + 260; hx += 170) {
+    ctx.lineTo(hx, GROUND_Y - 120);
+    ctx.lineTo(hx + 85, GROUND_Y - 185);
+    ctx.lineTo(hx + 170, GROUND_Y - 115);
+  }
+  ctx.lineTo(vw + 260, GROUND_Y);
   ctx.closePath();
   ctx.fill();
 
-  // 3. Parallax Mid-distance Jungle Palms & Perimeter Watchtowers (0.35x speed)
-  const tShift = -(camX * 0.35) % 240;
-  for (let x = tShift - 240; x < vw + 260; x += 240) {
-    const baseY = vh * 0.75;
-    const sway = Math.sin(simTime * 2.1 + x * 0.02) * 5;
-    // Trunk
-    ctx.fillStyle = retroCrt ? '#172554' : '#1e3a2f';
-    ctx.fillRect(x + 34, baseY - 140, 12, 145);
-    // Fronds
-    ctx.fillStyle = retroCrt ? '#065f46' : '#166534';
-    for (let f = -2; f <= 2; f++) {
+  // Swaying Pine Trees left & right of campus buildings
+  const treeShift = stageCenterScreen;
+  for (const tx of [-440, -330, 340, 460]) {
+    const sx = treeShift + tx;
+    const sway = Math.sin(simTime * 2.3 + tx) * 4;
+    ctx.fillStyle = '#3f2318';
+    ctx.fillRect(sx - 6, GROUND_Y - 255, 12, 255);
+    ctx.fillStyle = isNight ? '#064e3b' : '#166534';
+    for (let layer = 0; layer < 4; layer++) {
+      const ly = GROUND_Y - 170 - layer * 34;
+      const w = 66 - layer * 10;
       ctx.beginPath();
-      ctx.ellipse(
-        x + 40 + f * 22 + sway,
-        baseY - 140 + Math.abs(f) * 8,
-        28,
-        7,
-        f * 0.28,
-        0,
-        Math.PI * 2
-      );
-      ctx.fill();
-    }
-
-    // Far silhouette watchtower every other repeat
-    if (((Math.round((x - tShift) / 240) + 100) % 2) === 0) {
-      ctx.fillStyle = retroCrt ? '#0f172a' : '#1e293b';
-      ctx.fillRect(x + 145, baseY - 175, 42, 180);
-      ctx.fillStyle = '#0284c7';
-      ctx.fillRect(x + 140, baseY - 183, 52, 12);
-      // Window blink
-      ctx.fillStyle = Math.sin(simTime * 4 + x) > 0 ? '#facc15' : '#ea580c';
-      ctx.fillRect(x + 158, baseY - 166, 16, 8);
-    }
-  }
-
-  // Animated water river glint at bottom abyss
-  const waterY = vh - 54;
-  ctx.fillStyle = retroCrt ? '#091538' : '#0c4a6e';
-  ctx.fillRect(0, waterY, vw, 54);
-  ctx.fillStyle = retroCrt ? 'rgba(56, 189, 248, 0.32)' : 'rgba(125, 211, 252, 0.4)';
-  const wOff = -(camX * 0.65 + simTime * 42) % 64;
-  for (let wx = wOff - 64; wx < vw + 64; wx += 64) {
-    ctx.fillRect(wx, waterY + 10, 34, 4);
-    ctx.fillRect(wx + 24, waterY + 26, 28, 3);
-  }
-}
-
-export function drawWorldStructures(ctx, structures, camX, vw, vh, simTime, retroCrt = false) {
-  const pat = ensurePatterns(ctx);
-
-  // Draw iconic DATM Gate Landmarks placed in the world
-  for (const lm of structures.landmarks || []) {
-    const sx = lm.x - camX;
-    if (sx + lm.w < -120 || sx > vw + 120) continue;
-
-    if (lm.kind === 'datm_gate') {
-      const gy = lm.y;
-      // Steel blue pillars & overhead beam
-      ctx.fillStyle = retroCrt ? '#1d4ed8' : '#1e40af';
-      ctx.fillRect(sx, gy - 255, 28, 255);
-      ctx.fillRect(sx + lm.w - 28, gy - 255, 28, 255);
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(sx + 28, gy - 235, lm.w - 56, 235);
-
-      // Brown/white facade wings on left and right of gate
-      ctx.fillStyle = '#4a2b25';
-      ctx.fillRect(sx - 135, gy - 175, 135, 175);
-      ctx.fillRect(sx + lm.w, gy - 175, 135, 175);
-      ctx.fillStyle = '#f59e0b';
-      ctx.fillRect(sx - 135, gy - 140, 135, 8);
-      ctx.fillRect(sx + lm.w, gy - 140, 135, 8);
-      ctx.fillStyle = '#1d4ed8';
-      ctx.fillRect(sx - 135, gy - 26, 135, 26);
-      ctx.fillRect(sx + lm.w, gy - 26, 135, 26);
-
-      // Red awning scallops + yellow overhead DATM canopy
-      ctx.fillStyle = '#991b1b';
-      ctx.fillRect(sx + 16, gy - 220, lm.w - 32, 30);
-      ctx.fillStyle = '#eab308';
-      ctx.fillRect(sx - 8, gy - 244, lm.w + 16, 24);
-
-      // Open iron gates inside doorway
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(sx + 34, gy - 145, 58, 145);
-      ctx.strokeRect(sx + lm.w - 92, gy - 145, 58, 145);
-      for (let b = 12; b < 56; b += 11) {
-        ctx.beginPath();
-        ctx.moveTo(sx + 34 + b, gy - 145);
-        ctx.lineTo(sx + 34 + b, gy);
-        ctx.moveTo(sx + lm.w - 92 + b, gy - 145);
-        ctx.lineTo(sx + lm.w - 92 + b, gy);
-        ctx.stroke();
-      }
-
-      // Giant D A T M steel letters on top beam
-      ctx.save();
-      ctx.font = '900 44px "Segoe UI", Impact, sans-serif';
-      ctx.textAlign = 'center';
-      const letters = [
-        ['D', '#38bdf8', -84],
-        ['A', '#38bdf8', -28],
-        ['T', '#ef4444', 28],
-        ['M', '#38bdf8', 84],
-      ];
-      for (const [ch, col, ox] of letters) {
-        const lx = sx + lm.w * 0.5 + ox;
-        ctx.fillStyle = '#090d16';
-        ctx.fillText(ch, lx + 3, gy - 252);
-        ctx.fillStyle = col;
-        ctx.fillText(ch, lx, gy - 255);
-      }
-      ctx.restore();
-    } else if (lm.kind === 'fortress_wall') {
-      ctx.save();
-      ctx.translate(sx, 0);
-      ctx.fillStyle = pat.steel;
-      ctx.fillRect(0, lm.y - 310, lm.w, 310);
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(16, lm.y - 290, lm.w - 32, 26);
-      ctx.fillStyle = '#ef4444';
-      ctx.font = '900 14px monospace';
-      ctx.fillText('DATM CYBER SECTOR — CORE', 28, lm.y - 272);
-      ctx.restore();
-    }
-  }
-
-  // Draw solid terrain blocks + destructible bridge + one-way catwalk platforms
-  for (const p of structures.platforms || []) {
-    if (p.destroyed) continue;
-    const sx = p.x - camX;
-    if (sx + p.w < -40 || sx > vw + 40) continue;
-
-    ctx.save();
-    if (p.kind === 'bridge') {
-      // Contra exploding bridge plank
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(sx, p.y, p.w, p.h);
-      ctx.fillStyle = '#f59e0b';
-      ctx.fillRect(sx, p.y, p.w, 4);
-      ctx.fillStyle = '#451a03';
-      for (let rx = 6; rx < p.w - 4; rx += 14) {
-        ctx.fillRect(sx + rx, p.y + 5, 4, p.h - 6);
-      }
-      if (p.fuse > 0 && Math.floor(simTime * 20) % 2 === 0) {
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.55)';
-        ctx.fillRect(sx, p.y, p.w, p.h);
-      }
-    } else if (p.kind === 'oneway') {
-      ctx.translate(sx, p.y);
-      ctx.fillStyle = pat.catwalk;
-      ctx.fillRect(0, 0, p.w, Math.min(p.h, 14));
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(0, 0, p.w, 3);
-      // Angled support trusses under catwalk ends
-      ctx.strokeStyle = 'rgba(71, 85, 105, 0.55)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(14, 14);
-      ctx.lineTo(14, 52);
-      ctx.moveTo(p.w - 14, 14);
-      ctx.lineTo(p.w - 14, 52);
-      ctx.stroke();
-    } else if (p.kind === 'checker') {
-      ctx.translate(sx, p.y);
-      ctx.fillStyle = pat.checker;
-      ctx.fillRect(0, 0, p.w, 16);
-      ctx.fillStyle = pat.earth;
-      ctx.fillRect(0, 16, p.w, p.h - 16);
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(0, 0, p.w, 3);
-    } else if (p.kind === 'wood') {
-      ctx.translate(sx, p.y);
-      ctx.fillStyle = pat.earth;
-      ctx.fillRect(0, 10, p.w, Math.max(8, p.h - 10));
-      ctx.fillStyle = '#92400e';
-      ctx.fillRect(0, 0, p.w, 14);
-      ctx.fillStyle = '#f59e0b';
-      ctx.fillRect(0, 0, p.w, 4);
-    } else if (p.kind === 'grass') {
-      ctx.translate(sx, p.y);
-      ctx.fillStyle = pat.earth;
-      ctx.fillRect(0, 10, p.w, Math.max(8, p.h - 10));
-      ctx.fillStyle = '#15803d';
-      ctx.fillRect(0, 0, p.w, 13);
-      ctx.fillStyle = '#4ade80';
-      ctx.fillRect(0, 0, p.w, 4);
-      // Grass blades rhythm
-      ctx.fillStyle = '#22c55e';
-      for (let gx = 8; gx < p.w - 8; gx += 26) {
-        ctx.fillRect(gx, -3, 4, 4);
-        ctx.fillRect(gx + 7, -2, 3, 3);
-      }
-    } else {
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(sx, p.y, p.w, p.h);
-      ctx.fillStyle = '#64748b';
-      ctx.fillRect(sx, p.y, p.w, 5);
-    }
-    ctx.restore();
-  }
-
-  // Draw decorative interactive arena props (cones & crates)
-  for (const prop of structures.props || []) {
-    if (prop.broken) continue;
-    const sx = prop.x - camX;
-    if (sx < -60 || sx > vw + 60) continue;
-    if (prop.kind === 'cone') {
-      ctx.fillStyle = '#f97316';
-      ctx.beginPath();
-      ctx.moveTo(sx - 11, prop.y);
-      ctx.lineTo(sx - 4, prop.y - 26);
-      ctx.lineTo(sx + 4, prop.y - 26);
-      ctx.lineTo(sx + 11, prop.y);
+      ctx.moveTo(sx + sway, ly - 32);
+      ctx.lineTo(sx - w, ly + 10);
+      ctx.lineTo(sx + w, ly + 10);
       ctx.closePath();
       ctx.fill();
+    }
+  }
+
+  // Iconic D A T M Campus Gate Structure (centered cleanly behind fighters!)
+  const gx = stageCenterScreen;
+  const wallY = GROUND_Y - 196;
+
+  // Campus main white/blue building facade visible through open archway
+  ctx.fillStyle = isNight ? '#1e1b4b' : '#dbeafe';
+  ctx.fillRect(gx - 210, GROUND_Y - 315, 420, 315);
+  ctx.fillStyle = '#1d4ed8';
+  ctx.fillRect(gx - 210, GROUND_Y - 305, 420, 20);
+  ctx.fillRect(gx - 210, GROUND_Y - 252, 420, 14);
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(gx - 185, GROUND_Y - 280, 370, 22);
+
+  // Left & Right Brown/Blue/Gold Side Walls
+  for (const side of [-1, 1]) {
+    const wx = side < 0 ? gx - 590 : gx + 190;
+    const ww = 400;
+    ctx.fillStyle = isNight ? '#2a1614' : '#4a2b25';
+    ctx.fillRect(wx, wallY, ww, 196);
+    // Yellow middle stripe & white cross-trim
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(wx, wallY + 46, ww, 8);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(wx, wallY + 122, ww, 7);
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(wx, GROUND_Y - 28, ww, 28);
+    // Tiny security booth window on right wall
+    if (side > 0) {
+      ctx.fillStyle = '#991b1b';
+      ctx.fillRect(wx + 90, wallY - 14, 150, 72);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(wx + 100, wallY - 4, 130, 50);
       ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(sx - 6, prop.y - 16, 12, 5);
-    } else {
-      ctx.fillStyle = '#b45309';
-      ctx.fillRect(sx - 16, prop.y - 32, 32, 32);
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(sx - 15, prop.y - 31, 30, 30);
+      ctx.fillRect(wx + 110, wallY + 6, 110, 30);
+    }
+  }
+
+  // Gate Archway Pillars, Scalloped Red Awning & Yellow Overhead Frame
+  ctx.fillStyle = '#1e40af';
+  ctx.fillRect(gx - 196, GROUND_Y - 266, 30, 266);
+  ctx.fillRect(gx + 166, GROUND_Y - 266, 30, 266);
+  ctx.fillStyle = '#991b1b';
+  ctx.fillRect(gx - 180, GROUND_Y - 236, 360, 30);
+  // White decorative scallops along awning edge
+  ctx.fillStyle = '#f8fafc';
+  for (let ax = gx - 170; ax < gx + 170; ax += 20) {
+    ctx.beginPath();
+    ctx.moveTo(ax, GROUND_Y - 206);
+    ctx.lineTo(ax + 10, GROUND_Y - 195);
+    ctx.lineTo(ax + 20, GROUND_Y - 206);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#eab308';
+  ctx.fillRect(gx - 208, GROUND_Y - 262, 416, 22);
+
+  // Open White & Blue Iron Gates swung inside
+  for (const side of [-1, 1]) {
+    const ix = side < 0 ? gx - 160 : gx + 96;
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(ix, GROUND_Y - 148, 64, 148);
+    ctx.fillStyle = '#2563eb';
+    ctx.fillRect(ix + 4, GROUND_Y - 102, 56, 34);
+    ctx.strokeStyle = '#ca8a04';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(ix + 4, GROUND_Y - 56, 56, 50);
+    // Gate bars
+    ctx.fillStyle = '#1e293b';
+    for (let bx = ix + 10; bx < ix + 60; bx += 11) {
+      ctx.fillRect(bx, GROUND_Y - 144, 3, 40);
+    }
+  }
+
+  // Heroic D A T M Signboard Letters on Top of Canopy
+  ctx.save();
+  ctx.font = '900 50px "Segoe UI", Impact, sans-serif';
+  ctx.textAlign = 'center';
+  for (const [ch, col, ox] of [['D', '#38bdf8', -112], ['A', '#38bdf8', -38], ['T', '#ef4444', 38], ['M', '#38bdf8', 112]]) {
+    ctx.fillStyle = '#090d16';
+    ctx.fillText(ch, gx + ox + 3, GROUND_Y - 270);
+    ctx.fillStyle = col;
+    ctx.fillText(ch, gx + ox, GROUND_Y - 273);
+  }
+  ctx.restore();
+
+  // Animated Cheering Campus Spectators (Classic SF2 Background Energy!)
+  const specs = [
+    { ox: -360, c1: '#38bdf8', c2: '#0f172a', spd: 5.5 },
+    { ox: -305, c1: '#f59e0b', c2: '#1e293b', spd: 6.4 },
+    { ox: 300, c1: '#e11d48', c2: '#0f172a', spd: 6.0 },
+    { ox: 358, c1: '#22c55e', c2: '#1e293b', spd: 5.1 },
+  ];
+  for (const sp of specs) {
+    const sx = gx + sp.ox;
+    const bounce = Math.abs(Math.sin(simTime * sp.spd + sp.ox)) * 6;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(sx - 9, GROUND_Y - 36, 7, 36);
+    ctx.fillRect(sx + 2, GROUND_Y - 36, 7, 36);
+    ctx.fillStyle = sp.c1;
+    ctx.fillRect(sx - 11, GROUND_Y - 66 - bounce, 22, 32);
+    ctx.fillStyle = '#f3c6a5';
+    ctx.beginPath();
+    ctx.arc(sx, GROUND_Y - 76 - bounce, 8, 0, Math.PI * 2);
+    ctx.fill();
+    // Raised cheering fist
+    ctx.fillStyle = sp.c1;
+    ctx.fillRect(sx + 9, GROUND_Y - 82 - bounce * 1.4, 5, 20);
+  }
+
+  // Dramatic Super Combo Freeze Vignette (Classic SF Alpha Dark Flash!)
+  if (superFlashAlpha > 0.01) {
+    ctx.fillStyle = `rgba(4, 6, 18, ${Math.min(0.84, superFlashAlpha * 0.84)})`;
+    ctx.fillRect(0, 0, vw, vh);
+    ctx.strokeStyle = `rgba(250, 204, 21, ${superFlashAlpha * 0.55})`;
+    ctx.lineWidth = 3;
+    for (let r = 0; r < 12; r++) {
+      const a = (r / 12) * Math.PI * 2 + simTime * 6;
       ctx.beginPath();
-      ctx.moveTo(sx - 14, prop.y - 30);
-      ctx.lineTo(sx + 14, prop.y - 2);
+      ctx.moveTo(vw * 0.5 + Math.cos(a) * 110, vh * 0.45 + Math.sin(a) * 110);
+      ctx.lineTo(vw * 0.5 + Math.cos(a) * 700, vh * 0.45 + Math.sin(a) * 700);
       ctx.stroke();
     }
   }
-}
 
-export function drawHeroSprite(ctx, hero, camX, simTime, labelText = null) {
-  const pal = HERO_PALETTES[hero.charId] || HERO_PALETTES.naruto;
-  if (hero.invuln > 0 && Math.floor(simTime * 22) % 2 === 0 && !hero.shielded) {
-    // Classic Contra invulnerability flicker
-    ctx.globalAlpha = 0.35;
-  }
-
-  const sx = Math.round(hero.renderX - camX);
-  const sy = Math.round(hero.renderY);
-  const dir = hero.facing >= 0 ? 1 : -1;
+  // 2. Street Fighter Perspective Checkered Floor Mat
+  const floorH = vh - GROUND_Y;
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(0, GROUND_Y - 4, vw, 6);
 
   ctx.save();
-  ctx.translate(sx, sy);
-
-  // Subtle shadow disc underneath feet when grounded
-  if (hero.onGround) {
-    ctx.fillStyle = 'rgba(0,0,0,0.42)';
-    ctx.beginPath();
-    ctx.ellipse(0, 1, hero.prone ? 22 : 13, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Barrier Shield Aura (B powerup) or Shadow Overdrive glow
-  if (hero.shielded || hero.overdriveTimer > 0) {
-    const rad = hero.prone ? 26 : 30;
-    const pulse = 0.6 + 0.35 * Math.sin(simTime * 14);
-    ctx.strokeStyle = hero.overdriveTimer > 0 ? pal.aura : '#c084fc';
-    ctx.lineWidth = 3;
-    ctx.globalAlpha *= pulse;
-    ctx.beginPath();
-    ctx.arc(0, hero.prone ? -12 : -24, rad, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-  }
-
-  // Somersault Jump Ball Pose (Classic Contra mid-air tuck!)
-  if (!hero.onGround && hero.spinJump) {
-    ctx.save();
-    ctx.translate(0, -24);
-    ctx.rotate(simTime * 16 * dir);
-    ctx.fillStyle = pal.primary;
-    ctx.beginPath();
-    ctx.arc(0, 0, 14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = pal.secondary;
-    ctx.fillRect(-12, -3, 24, 6);
-    ctx.fillStyle = pal.hair;
-    ctx.beginPath();
-    ctx.arc(0, -9, 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = pal.headband;
-    ctx.fillRect(-7, -11, 14, 4);
-    // Spinning rifle silhouette
-    ctx.fillStyle = pal.gun;
-    ctx.fillRect(2, -2, 18, 5);
-    ctx.restore();
-    ctx.restore();
-    ctx.globalAlpha = 1;
-    drawHeroOverheadTag(ctx, sx, sy - 46, labelText, pal.aura);
-    return;
-  }
-
-  // Prone / Crawling Pose (classic Contra dodge low & shoot)
-  if (hero.prone && hero.onGround) {
-    ctx.save();
-    ctx.scale(dir, 1);
-
-    // Legs & Boots stretched back
-    ctx.fillStyle = pal.secondary;
-    ctx.fillRect(-26, -11, 18, 7);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(-29, -12, 6, 9);
-
-    // Flowing scarf / cloak stretched behind
-    ctx.fillStyle = pal.cape;
-    const flap = Math.sin(simTime * 12) * 2;
-    ctx.fillRect(-22, -16 + flap * 0.4, 15, 5);
-
-    // Flat Torso
-    ctx.fillStyle = pal.primary;
-    ctx.fillRect(-10, -15, 22, 10);
-
-    // Head looking forward
-    ctx.fillStyle = pal.skin;
-    ctx.fillRect(10, -21, 11, 10);
-    ctx.fillStyle = pal.hair;
-    ctx.fillRect(9, -24, 12, 5);
-    ctx.fillStyle = pal.headband;
-    ctx.fillRect(9, -19, 12, 3);
-    if (pal.visor) {
-      ctx.fillStyle = pal.visor;
-      ctx.fillRect(16, -17, 4, 3);
-    }
-
-    // Rifle resting forward low along ground
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(14, -12, 22, 5);
-    ctx.fillStyle = pal.gun;
-    ctx.fillRect(16, -11, 22, 3);
-    if (hero.muzzleFlash > 0) {
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(41, -10, 6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-    ctx.restore();
-    ctx.globalAlpha = 1;
-    drawHeroOverheadTag(ctx, sx, sy - 30, labelText, pal.aura);
-    return;
-  }
-
-  // Standing / Running / Aiming Pose
-  ctx.save();
-  ctx.scale(dir, 1);
-
-  const moving = Math.abs(hero.vx) > 25 && hero.onGround;
-  const stride = moving ? Math.sin(hero.animPhase * 12) : 0;
-  const bob = moving ? Math.abs(Math.cos(hero.animPhase * 12)) * -2.5 : Math.sin(simTime * 5) * 1.2;
-
-  // Flowing scarf / cloak / cape behind hero
-  ctx.fillStyle = pal.cape;
-  const capeWave = Math.sin(simTime * 11 + hero.x * 0.05) * (moving ? 6 : 2.5);
   ctx.beginPath();
-  ctx.moveTo(-4, -36 + bob);
-  ctx.lineTo(-19 - (moving ? 7 : 2), -24 + capeWave);
-  ctx.lineTo(-15 - (moving ? 5 : 0), -11 + capeWave * 0.7);
-  ctx.lineTo(-2, -16 + bob);
-  ctx.closePath();
-  ctx.fill();
+  ctx.rect(0, GROUND_Y, vw, floorH);
+  ctx.clip();
+  const pat = ensureStagePatterns(ctx);
+  ctx.translate(-((camX - 640) % 96), GROUND_Y);
+  ctx.fillStyle = pat.mat;
+  ctx.fillRect(-192, 0, vw + 384, floorH + 10);
+  ctx.restore();
 
-  // Back & Front Legs (Contra dynamic run stride)
-  ctx.lineWidth = 6;
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = pal.secondary;
-  // Back leg
-  ctx.beginPath();
-  ctx.moveTo(-2, -20 + bob);
-  ctx.lineTo(-4 - stride * 10, -10);
-  ctx.lineTo(-6 - stride * 13, -2);
-  ctx.stroke();
-  // Front leg
-  ctx.strokeStyle = pal.primary;
-  ctx.beginPath();
-  ctx.moveTo(2, -20 + bob);
-  ctx.lineTo(3 + stride * 10, -10);
-  ctx.lineTo(4 + stride * 13, -2);
-  ctx.stroke();
-  // Boots
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(-10 - stride * 13, -4, 8, 4);
-  ctx.fillRect(0 + stride * 13, -4, 8, 4);
+  // Floor horizon shadow & foreground dark vignette
+  const fg = ctx.createLinearGradient(0, GROUND_Y, 0, vh);
+  fg.addColorStop(0, 'rgba(0,0,0,0.34)');
+  fg.addColorStop(0.28, 'rgba(0,0,0,0.0)');
+  fg.addColorStop(1, 'rgba(0,0,0,0.32)');
+  ctx.fillStyle = fg;
+  ctx.fillRect(0, GROUND_Y, vw, floorH);
 
-  // Torso Jacket / Armor
-  ctx.fillStyle = pal.primary;
-  ctx.fillRect(-8, -38 + bob, 16, 19);
-  ctx.fillStyle = pal.secondary;
-  ctx.fillRect(-7, -27 + bob, 14, 7);
-  ctx.fillStyle = pal.accent;
-  ctx.fillRect(-3, -36 + bob, 6, 9);
-
-  // Head + Character-specific silhouette
-  const hx = -5;
-  const hy = -51 + bob;
-  ctx.fillStyle = pal.skin;
-  ctx.fillRect(hx, hy, 12, 12);
-
-  if (hero.charId === 'naruto') {
-    // Spiky yellow hair + leaf headband
-    ctx.fillStyle = pal.hair;
+  // Arena corner cones
+  for (const cx of [-475, 475]) {
+    const sx = gx + cx;
+    ctx.fillStyle = '#f97316';
     ctx.beginPath();
-    ctx.moveTo(hx - 2, hy + 2);
-    ctx.lineTo(hx + 2, hy - 7);
-    ctx.lineTo(hx + 6, hy - 3);
-    ctx.lineTo(hx + 10, hy - 7);
-    ctx.lineTo(hx + 13, hy + 2);
+    ctx.moveTo(sx - 13, GROUND_Y + 6);
+    ctx.lineTo(sx - 5, GROUND_Y - 30);
+    ctx.lineTo(sx + 5, GROUND_Y - 30);
+    ctx.lineTo(sx + 13, GROUND_Y + 6);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = pal.headband;
-    ctx.fillRect(hx - 1, hy + 1, 13, 3.5);
-  } else if (hero.charId === 'itachi') {
-    ctx.fillStyle = pal.hair;
-    ctx.fillRect(hx - 2, hy - 4, 15, 6);
-    ctx.fillRect(hx - 4, hy + 2, 4, 10);
-    ctx.fillStyle = pal.headband;
-    ctx.fillRect(hx - 1, hy + 1, 13, 3);
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(hx + 7, hy + 5, 3, 2);
-  } else if (hero.charId === 'zyrethia') {
-    // Flowing silver hair & glowing katana hilt on shoulder
-    ctx.fillStyle = pal.gun;
-    ctx.fillRect(-10, -48 + bob, 3, 14);
-    ctx.fillStyle = pal.hair;
-    ctx.fillRect(hx - 3, hy - 4, 15, 7);
-    ctx.fillRect(hx - 5, hy + 2, 5, 13);
-    ctx.fillStyle = pal.visor;
-    ctx.fillRect(hx + 6, hy + 4, 6, 3);
-  } else {
-    // Dr. Doom iron hood & green visor glow
-    ctx.fillStyle = pal.cape;
-    ctx.fillRect(hx - 3, hy - 5, 16, 17);
-    ctx.fillStyle = '#64748b';
-    ctx.fillRect(hx + 1, hy + 1, 10, 10);
-    ctx.fillStyle = pal.visor;
-    ctx.fillRect(hx + 6, hy + 4, 4, 2.5);
-  }
-
-  // Aiming Arm & Heavy Contra Weapon rotated cleanly to 8-way aim vector!
-  const aimLocalX = Math.abs(hero.aimX) > 0.1 ? Math.abs(hero.aimX) : (Math.abs(hero.aimY) > 0.9 ? 0 : 1);
-  const aimAngle = Math.atan2(hero.aimY, aimLocalX);
-  ctx.save();
-  ctx.translate(2, -32 + bob);
-  ctx.rotate(aimAngle);
-  // Arm
-  ctx.fillStyle = pal.primary;
-  ctx.fillRect(-2, -3, 10, 6);
-  // Weapon chassis + glowing barrel
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(5, -4, 18, 7);
-  ctx.fillStyle = pal.gun;
-  ctx.fillRect(9, -3, 17, 4);
-  ctx.fillStyle = (WEAPON_META[hero.weapon] || WEAPON_META.N).color;
-  ctx.fillRect(23, -2, 5, 3);
-  if (hero.muzzleFlash > 0) {
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.arc(31, -1, 7, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-
-  ctx.restore();
-  ctx.restore();
-  ctx.globalAlpha = 1;
-  drawHeroOverheadTag(ctx, sx, sy - 62, labelText, pal.aura);
-}
-
-function drawHeroOverheadTag(ctx, x, y, text, color) {
-  if (!text) return;
-  ctx.save();
-  ctx.font = '800 10px "Segoe UI", sans-serif';
-  ctx.textAlign = 'center';
-  const w = ctx.measureText(text).width + 10;
-  ctx.fillStyle = 'rgba(9, 8, 16, 0.78)';
-  ctx.fillRect(x - w * 0.5, y - 11, w, 14);
-  ctx.fillStyle = color || '#fde047';
-  ctx.fillText(text, x, y - 1);
-  ctx.restore();
-}
-
-export function drawEnemySprite(ctx, e, camX, simTime) {
-  const sx = Math.round(e.renderX - camX);
-  const sy = Math.round(e.renderY);
-  const flash = e.flashTimer > 0;
-  const dir = e.facing >= 0 ? 1 : -1;
-
-  ctx.save();
-  ctx.translate(sx, sy);
-
-  if (e.kind === 'turret') {
-    // Rotating armored wall gun pod
-    ctx.fillStyle = flash ? '#fff' : '#334155';
-    ctx.beginPath();
-    ctx.arc(0, -18, 20, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#64748b';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    ctx.fillStyle = flash ? '#fef08a' : '#dc2626';
-    ctx.beginPath();
-    ctx.arc(0, -18, 7, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.save();
-    ctx.translate(0, -18);
-    ctx.rotate(e.aimAngle || 0);
-    ctx.fillStyle = flash ? '#fff' : '#94a3b8';
-    ctx.fillRect(4, -4, 24, 8);
-    ctx.restore();
-  } else if (e.kind === 'drone') {
-    // Classic twin-winged Contra flying weapon pod
-    const flap = Math.sin(simTime * 18) * 6;
-    ctx.fillStyle = '#fde047';
-    // Left & right wings
-    ctx.beginPath();
-    ctx.moveTo(-12, -16);
-    ctx.lineTo(-29, -27 - flap);
-    ctx.lineTo(-5, -21);
-    ctx.moveTo(12, -16);
-    ctx.lineTo(29, -27 - flap);
-    ctx.lineTo(5, -21);
-    ctx.fill();
-    ctx.fillStyle = flash ? '#fff' : '#dc2626';
-    ctx.beginPath();
-    ctx.ellipse(0, -16, 17, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#fef08a';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(-5, -19, 10, 6);
-  } else {
-    // Runner / Sniper / Heavy Gunner Soldier
-    ctx.scale(dir, 1);
-    const bodyCol = flash ? '#ffffff' : (e.kind === 'heavy' ? '#b91c1c' : e.kind === 'sniper' ? '#15803d' : '#1d4ed8');
-    const trimCol = flash ? '#fef08a' : (e.kind === 'heavy' ? '#fbbf24' : '#ef4444');
-    const stride = e.kind === 'runner' && e.onGround ? Math.sin(simTime * 14 + e.id) * 9 : 0;
-
-    // Legs
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-2, -17);
-    ctx.lineTo(-4 - stride, -2);
-    ctx.moveTo(2, -17);
-    ctx.lineTo(4 + stride, -2);
-    ctx.stroke();
-
-    // Torso
-    ctx.fillStyle = bodyCol;
-    ctx.fillRect(-8, -36, 16, 20);
-    ctx.fillStyle = trimCol;
-    ctx.fillRect(-8, -27, 16, 4);
-
-    // Helmet & Visor
-    ctx.fillStyle = bodyCol;
-    ctx.fillRect(-6, -48, 13, 12);
-    ctx.fillStyle = trimCol;
-    ctx.fillRect(1, -44, 7, 4);
-
-    // Rifle
-    ctx.save();
-    ctx.translate(2, -31);
-    ctx.rotate(e.aimLocalAngle || 0);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(3, -3, 19, 5);
-    ctx.fillStyle = trimCol;
-    ctx.fillRect(18, -2, 6, 3);
-    ctx.restore();
-  }
-
-  ctx.restore();
-}
-
-export function drawPickupSprite(ctx, p, camX, simTime) {
-  const sx = Math.round(p.x - camX);
-  const sy = Math.round(p.y);
-  const meta = WEAPON_META[p.badge] || WEAPON_META.S;
-
-  ctx.save();
-  ctx.translate(sx, sy - 16);
-
-  // Classic flapping parachute if falling
-  if (!p.onGround) {
-    ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(-12, -22);
-    ctx.lineTo(-4, -8);
-    ctx.moveTo(12, -22);
-    ctx.lineTo(4, -8);
-    ctx.stroke();
     ctx.fillStyle = '#f8fafc';
-    ctx.beginPath();
-    ctx.arc(0, -22, 14, Math.PI, 0);
-    ctx.fill();
+    ctx.fillRect(sx - 7, GROUND_Y - 17, 14, 6);
   }
-
-  // Flashing falcon badge box
-  const pulse = 1 + Math.sin(simTime * 12) * 0.08;
-  ctx.scale(pulse, pulse);
-  ctx.fillStyle = '#090d16';
-  ctx.fillRect(-14, -10, 28, 20);
-  ctx.strokeStyle = meta.color;
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(-14, -10, 28, 20);
-
-  ctx.fillStyle = meta.glow;
-  ctx.fillRect(-11, -7, 22, 14);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 13px monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(p.badge, 0, 1);
-
-  ctx.restore();
 }
 
-export function drawBossSprite(ctx, boss, camX, simTime) {
-  if (!boss || !boss.alive) return;
-  const sx = Math.round(boss.x - camX);
-  const sy = Math.round(boss.y);
-  const flash = boss.flashTimer > 0;
+// Helper for crisp cel-shaded capsule limbs with dark arcade ink outline
+function drawLimb(ctx, x1, y1, x2, y2, w, fill, outline = '#090d16') {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = w + 4;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+
+  ctx.strokeStyle = fill;
+  ctx.lineWidth = w;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+}
+
+export function drawStreetFighterCharacter(ctx, f, camX, vw, simTime) {
+  const pal = HERO_PALETTES[f.charId] || HERO_PALETTES.naruto;
+  const screenX = Math.round(vw * 0.5 + (f.renderX - camX));
+  const screenY = Math.round(f.renderY);
+  const dir = f.facing >= 0 ? 1 : -1;
+
+  // Dynamic ground shadow right below fighter at GROUND_Y
+  const heightAbove = Math.max(0, GROUND_Y - f.renderY);
+  const shadScale = Math.max(0.45, 1 - heightAbove / 320);
+  ctx.fillStyle = `rgba(5, 8, 15, ${(0.52 * shadScale).toFixed(2)})`;
+  ctx.beginPath();
+  ctx.ellipse(screenX, GROUND_Y + 6, 42 * shadScale * pal.scaleW, 11 * shadScale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // KO / Hitdown horizontal knockdown check
+  if (f.state === 'ko' || f.knockdownTimer > 0) {
+    ctx.save();
+    ctx.translate(screenX, screenY - 18);
+    ctx.scale(dir, 1);
+    ctx.rotate(-Math.PI * 0.48);
+    drawArticulatedHeroBody(ctx, f, pal, simTime, 'hit', 0);
+    ctx.restore();
+    return;
+  }
 
   ctx.save();
-  ctx.translate(sx, sy);
+  ctx.translate(screenX, screenY);
+  ctx.scale(dir * pal.scaleW, pal.scaleH);
 
-  // Massive Mecha-DATM Warden Chassis mounted into fortress gate
-  ctx.fillStyle = flash ? '#fff' : '#1e293b';
-  ctx.fillRect(-75, -245, 160, 245);
-  ctx.strokeStyle = '#ef4444';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(-75, -245, 160, 245);
-
-  // Armor plates + DATM emblem
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(-60, -230, 130, 44);
-  ctx.fillStyle = '#38bdf8';
-  ctx.font = '900 16px monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText('MECHA-DATM CORE', 5, -203);
-
-  // Lower shield doors & pulsing central Weak-Point Core
-  const corePulse = 14 + Math.sin(simTime * 10) * 3;
-  const coreColor = flash ? '#ffffff' : boss.shieldOpen ? '#ef4444' : '#475569';
-  ctx.fillStyle = '#090d16';
-  ctx.beginPath();
-  ctx.arc(0, -108, 30, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = coreColor;
-  ctx.beginPath();
-  ctx.arc(0, -108, corePulse, 0, Math.PI * 2);
-  ctx.fill();
-  if (boss.shieldOpen) {
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, -108, 24, 0, Math.PI * 2);
-    ctx.stroke();
+  // Brief hit/invuln white strobe flash
+  if (f.hitFlash > 0 && Math.floor(simTime * 35) % 2 === 0) {
+    ctx.filter = 'brightness(1.8) saturate(1.4)';
   }
 
-  // Twin Left & Right Autocannon Turret Pods
-  for (const pod of boss.pods || []) {
-    if (pod.hp <= 0) {
-      // Burnt broken socket
-      ctx.fillStyle = '#090d16';
-      ctx.fillRect(pod.ox - 16, pod.oy - 14, 32, 28);
-      continue;
-    }
-    ctx.save();
-    ctx.translate(pod.ox, pod.oy);
-    ctx.fillStyle = pod.flash > 0 ? '#fff' : '#dc2626';
-    ctx.fillRect(-18, -14, 36, 28);
-    ctx.rotate(pod.angle);
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillRect(-28, -5, 28, 10);
-    ctx.restore();
-  }
-
-  // Boss HP bar overhead in-world
-  const pct = Math.max(0, boss.hp / boss.maxHp);
-  ctx.fillStyle = 'rgba(0,0,0,0.75)';
-  ctx.fillRect(-68, -264, 146, 10);
-  ctx.fillStyle = pct > 0.4 ? '#ef4444' : '#f59e0b';
-  ctx.fillRect(-66, -262, 142 * pct, 6);
-
+  drawArticulatedHeroBody(ctx, f, pal, simTime, f.state, f.stateProgress || 0);
   ctx.restore();
 }
 
-export function drawBulletsAndEffects(ctx, bullets, particles, explosions, camX, simTime) {
-  // Active player & enemy bullets
-  for (let i = 0; i < bullets.length; i++) {
-    const b = bullets[i];
+function drawArticulatedHeroBody(ctx, f, pal, simTime, state, prog) {
+  const isCrouch = state === 'crouch' || state === 'lowkick';
+  const bounce = state === 'idle' ? Math.sin(simTime * 8.5) * 4 : 0;
+  const walkSin = state === 'walk' ? Math.sin(f.animPhase * 11) : 0;
+
+  // Default balanced Street Fighter martial arts stance joint offsets
+  let hipY = isCrouch ? -54 : -84 + bounce;
+  let torsoLean = state === 'dash' ? 0.28 : isCrouch ? 0.14 : 0.08;
+
+  // Leg coordinates (Back leg, Front leg)
+  let bKneeX = -16;
+  let bKneeY = isCrouch ? -24 : -42;
+  let bFootX = -26;
+  let bFootY = -5;
+
+  let fKneeX = 20;
+  let fKneeY = isCrouch ? -28 : -44;
+  let fFootX = 25;
+  let fFootY = -5;
+
+  // Arm coordinates (Back fist, Lead fist)
+  let bElbX = -14;
+  let bElbY = hipY - 26;
+  let bHandX = 8;
+  let bHandY = hipY - 34;
+
+  let fElbX = 18;
+  let fElbY = hipY - 20;
+  let fHandX = 36;
+  let fHandY = hipY - 38;
+
+  let atkArc = null;
+
+  // Motion-specific Street Fighter Keyframes
+  if (state === 'walk') {
+    bFootX = -22 - walkSin * 20;
+    bKneeX = -10 - walkSin * 12;
+    fFootX = 22 + walkSin * 20;
+    fKneeX = 12 + walkSin * 12;
+    bHandX += walkSin * 7;
+    fHandX -= walkSin * 7;
+  } else if (state === 'dash') {
+    hipY = -74;
+    bKneeX = -26;
+    bFootX = -46;
+    fKneeX = 26;
+    fFootX = 42;
+    bHandX = -24;
+    bHandY = hipY - 24;
+    fHandX = 28;
+    fHandY = hipY - 28;
+  } else if (state === 'jump') {
+    hipY = -78;
+    bKneeX = -18;
+    bKneeY = -48;
+    bFootX = -24;
+    bFootY = -22;
+    fKneeX = 22;
+    fKneeY = -52;
+    fFootX = 16;
+    fFootY = -24;
+  } else if (state === 'block') {
+    hipY = f.crouch ? -54 : -80;
+    torsoLean = -0.06;
+    fElbX = 20;
+    fElbY = hipY - 26;
+    fHandX = 22;
+    fHandY = hipY - 56;
+    bElbX = 12;
+    bElbY = hipY - 22;
+    bHandX = 16;
+    bHandY = hipY - 48;
+  } else if (state === 'punch') {
+    const ext = Math.sin(Math.min(1, prog * 1.4) * Math.PI);
+    torsoLean = 0.24 * ext;
+    fElbX = 22 + ext * 26;
+    fElbY = hipY - 38;
+    fHandX = 34 + ext * 54;
+    fHandY = hipY - 40;
+    bHandX = -10;
+    bHandY = hipY - 28;
+    if (ext > 0.35) atkArc = { kind: 'punch', x: fHandX, y: fHandY, alpha: ext };
+  } else if (state === 'uppercut') {
+    // Classic Rising Dragon Shoryuken Uppercut!
+    const ext = Math.sin(Math.min(1, prog * 1.25) * Math.PI);
+    torsoLean = -0.14;
+    hipY = -88;
+    fKneeX = 18;
+    fKneeY = -50;
+    fFootX = 12;
+    fFootY = -20;
+    bFootX = -14;
+    bFootY = -8;
+    fElbX = 14;
+    fElbY = hipY - 60 - ext * 16;
+    fHandX = 18;
+    fHandY = hipY - 92 - ext * 22;
+    bHandX = -16;
+    bHandY = hipY - 14;
+    atkArc = { kind: 'uppercut', x: fHandX, y: fHandY, alpha: Math.max(0.4, ext) };
+  } else if (state === 'kick') {
+    // High Roundhouse Kick!
+    const ext = Math.sin(Math.min(1, prog * 1.35) * Math.PI);
+    torsoLean = -0.26 * ext;
+    bFootX = -14;
+    bFootY = -4;
+    fKneeX = 22 + ext * 24;
+    fKneeY = hipY - 8 - ext * 18;
+    fFootX = 30 + ext * 56;
+    fFootY = hipY - 6 - ext * 28;
+    bHandX = -18;
+    bHandY = hipY - 34;
+    fHandX = 10;
+    fHandY = hipY - 46;
+    if (ext > 0.35) atkArc = { kind: 'kick', x: fFootX, y: fFootY, alpha: ext };
+  } else if (state === 'lowkick') {
+    // Crouching Dragon Sweep!
+    const ext = Math.sin(Math.min(1, prog * 1.35) * Math.PI);
+    hipY = -46;
+    torsoLean = -0.22 * ext;
+    bKneeX = -12;
+    bKneeY = -20;
+    bFootX = -22;
+    bFootY = -5;
+    fKneeX = 24 + ext * 24;
+    fKneeY = -12;
+    fFootX = 32 + ext * 58;
+    fFootY = -7;
+    if (ext > 0.35) atkArc = { kind: 'sweep', x: fFootX, y: fFootY, alpha: ext };
+  } else if (state === 'jumpkick') {
+    // Diving Side-Kick!
+    hipY = -72;
+    torsoLean = -0.34;
+    bKneeX = -16;
+    bKneeY = -46;
+    bFootX = -24;
+    bFootY = -26;
+    fKneeX = 28;
+    fKneeY = -46;
+    fFootX = 68;
+    fFootY = -26;
+    atkArc = { kind: 'kick', x: fFootX, y: fFootY, alpha: 0.9 };
+  } else if (state === 'fireball' || state === 'super') {
+    // Hadouken Two-Handed Double Palm Thrust!
+    const thrust = Math.min(1, prog * 2.2);
+    torsoLean = 0.25 * thrust;
+    bElbX = 12 + thrust * 18;
+    bElbY = hipY - 28;
+    bHandX = 28 + thrust * 24;
+    bHandY = hipY - 30;
+    fElbX = 14 + thrust * 20;
+    fElbY = hipY - 36;
+    fHandX = 30 + thrust * 26;
+    fHandY = hipY - 36;
+    atkArc = { kind: 'hadouken', x: fHandX + 10, y: (fHandY + bHandY) * 0.5, alpha: 0.95 };
+  } else if (state === 'hit') {
+    torsoLean = -0.32;
+    bHandX = -26;
+    bHandY = hipY - 40;
+    fHandX = 22;
+    fHandY = hipY - 62;
+  } else if (state === 'victory') {
+    torsoLean = -0.04;
+    fElbX = 10;
+    fElbY = hipY - 56;
+    fHandX = 16;
+    fHandY = hipY - 94;
+  }
+
+  // Flowing Scarf / Akatsuki Coat / Doom Cape trailing dynamically behind shoulder
+  const shoulderX = Math.sin(torsoLean) * 44;
+  const shoulderY = hipY - Math.cos(torsoLean) * 44;
+  const flap = Math.sin(simTime * 11) * 8;
+  ctx.fillStyle = pal.cape;
+  ctx.strokeStyle = '#090d16';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(shoulderX - 8, shoulderY + 6);
+  ctx.quadraticCurveTo(-48 - Math.abs(f.vx || 0) * 0.05, shoulderY + 26 + flap, -42, hipY + 38 + flap * 0.6);
+  ctx.lineTo(-4, hipY + 10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Back Arm & Back Leg (drawn behind torso)
+  drawLimb(ctx, shoulderX - 4, shoulderY + 10, bElbX, bElbY, 13, pal.primaryShade);
+  drawLimb(ctx, bElbX, bElbY, bHandX, bHandY, 12, pal.skinShade);
+  // Glove/Gauntlet cuff
+  ctx.fillStyle = pal.accent;
+  ctx.strokeStyle = '#090d16';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(bHandX, bHandY, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  drawLimb(ctx, -4, hipY + 4, bKneeX, bKneeY, 18, pal.primaryShade);
+  drawLimb(ctx, bKneeX, bKneeY, bFootX, bFootY, 16, pal.secondary);
+  // Boot (reset strokeStyle/lineWidth after drawLimb!)
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = '#090d16';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(bFootX - 10, bFootY - 6, 26, 11, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // Athletic Street Fighter Torso + Belt + Character Coat Details
+  ctx.save();
+  ctx.translate(0, hipY);
+  ctx.rotate(torsoLean);
+  ctx.fillStyle = pal.primary;
+  ctx.strokeStyle = '#090d16';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.roundRect(-18, -50, 36, 54, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  // Collar / Emblem / Belt details
+  ctx.fillStyle = pal.secondary;
+  ctx.fillRect(-17, -12, 34, 9);
+  ctx.fillStyle = pal.accent;
+  ctx.beginPath();
+  ctx.moveTo(-14, -49);
+  ctx.lineTo(0, -32);
+  ctx.lineTo(14, -49);
+  ctx.fill();
+  if (f.charId === 'itachi') {
+    // Red cloud motif on chest
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(-5, -26, 5, 0, Math.PI * 2);
+    ctx.arc(7, -34, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Front Leg + Boot
+  drawLimb(ctx, 6, hipY + 4, fKneeX, fKneeY, 19, pal.primary);
+  drawLimb(ctx, fKneeX, fKneeY, fFootX, fFootY, 16, pal.secondary);
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = '#090d16';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(fFootX - 10, fFootY - 6, 27, 11, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // Head + Character-Unique Hair / Hood / Visor / Headband Tails!
+  const headX = shoulderX + 4;
+  const headY = shoulderY - 14;
+  ctx.save();
+  ctx.translate(headX, headY);
+  ctx.strokeStyle = '#090d16';
+  ctx.lineWidth = 3;
+
+  // Head base
+  ctx.fillStyle = pal.skin;
+  ctx.beginPath();
+  ctx.arc(0, 0, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (f.charId === 'naruto') {
+    // Iconic spiky blonde hair & blue Leaf headband + trailing ties
+    ctx.fillStyle = pal.hair;
+    ctx.beginPath();
+    ctx.moveTo(-16, -4);
+    ctx.lineTo(-14, -22);
+    ctx.lineTo(-4, -14);
+    ctx.lineTo(2, -26);
+    ctx.lineTo(9, -15);
+    ctx.lineTo(18, -22);
+    ctx.lineTo(16, -4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = pal.headband;
+    ctx.fillRect(-16, -10, 32, 7);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(0, -9, 12, 5);
+    // Waving headband tails!
+    drawLimb(ctx, -16, -7, -36, -12 + Math.sin(simTime * 14) * 5, 5, pal.headband);
+  } else if (f.charId === 'itachi') {
+    ctx.fillStyle = pal.hair;
+    ctx.beginPath();
+    ctx.arc(0, -5, 17, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(-16, -8, 7, 16);
+    ctx.fillStyle = pal.headband;
+    ctx.fillRect(-16, -10, 32, 6);
+    // Sharingan crimson eye
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(7, -2, 6, 4);
+  } else if (f.charId === 'zyrethia') {
+    // White windswept locks + onyx cyber visor + shoulder katana hilt
+    ctx.fillStyle = '#a855f7';
+    ctx.fillRect(-20, -24, 5, 22);
+    ctx.fillStyle = pal.hair;
+    ctx.beginPath();
+    ctx.arc(-2, -4, 17, Math.PI * 0.9, 0.05);
+    ctx.lineTo(-22, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#c084fc';
+    ctx.fillRect(4, -4, 12, 5);
+  } else {
+    // Victor Von Doom iron hood + steel faceplate + emerald visor glow
+    ctx.fillStyle = pal.cape;
+    ctx.beginPath();
+    ctx.arc(-1, -1, 19, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#94a3b8';
+    ctx.beginPath();
+    ctx.roundRect(-7, -11, 22, 22, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(4, -5, 9, 4);
+  }
+  ctx.restore();
+
+  // Front Lead Arm & Fist
+  drawLimb(ctx, shoulderX + 4, shoulderY + 12, fElbX, fElbY, 14, pal.primary);
+  drawLimb(ctx, fElbX, fElbY, fHandX, fHandY, 13, pal.skin);
+  ctx.fillStyle = pal.accent;
+  ctx.strokeStyle = '#090d16';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(fHandX, fHandY, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Elemental Attack Arcs & Impact Glints (Shoryuken, Punch, Roundhouse, Hadouken glow)
+  if (atkArc) {
+    ctx.save();
+    ctx.globalAlpha = atkArc.alpha;
+    if (atkArc.kind === 'uppercut') {
+      // Rising dragon flame plume
+      const gr = ctx.createRadialGradient(atkArc.x, atkArc.y, 4, atkArc.x, atkArc.y, 44);
+      gr.addColorStop(0, '#ffffff');
+      gr.addColorStop(0.4, pal.energy);
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.ellipse(atkArc.x, atkArc.y + 18, 28, 56, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (atkArc.kind === 'kick' || atkArc.kind === 'sweep') {
+      ctx.strokeStyle = pal.energy;
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.arc(0, atkArc.y + 10, 74, -0.55, 0.35);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, atkArc.y + 10, 72, -0.45, 0.25);
+      ctx.stroke();
+    } else {
+      const gr = ctx.createRadialGradient(atkArc.x, atkArc.y, 3, atkArc.x, atkArc.y, 32);
+      gr.addColorStop(0, '#ffffff');
+      gr.addColorStop(0.45, pal.energy);
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(atkArc.x, atkArc.y, 32, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+export function drawFireballsAndSparks(ctx, fireballs, sparks, popups, camX, vw, simTime) {
+  // 1. Hadouken / Elemental Fireball Projectiles & Super Beams
+  for (let i = 0; i < fireballs.length; i++) {
+    const b = fireballs[i];
     if (!b.active) continue;
-    const sx = b.x - camX;
+    const sx = vw * 0.5 + (b.x - camX);
     const sy = b.y;
+    const dir = b.vx >= 0 ? 1 : -1;
 
     ctx.save();
-    if (b.weapon === 'L') {
-      // Piercing long laser streak
-      const ang = Math.atan2(b.vy, b.vx);
-      ctx.translate(sx, sy);
-      ctx.rotate(ang);
-      ctx.fillStyle = '#bae6fd';
-      ctx.fillRect(-24, -4, 42, 8);
-      ctx.fillStyle = '#0284c7';
-      ctx.fillRect(-28, -2, 48, 4);
-    } else if (b.weapon === 'F') {
-      // Spinning Plasma Fireball
-      ctx.translate(sx, sy);
-      ctx.rotate(simTime * 20);
-      ctx.fillStyle = '#f97316';
+    ctx.translate(sx, sy);
+    ctx.scale(dir, 1);
+
+    if (b.isSuper) {
+      // Shinku Super Combo Giant Multi-Wave Energy Blast!
+      const gr = ctx.createRadialGradient(0, 0, 6, 0, 0, 56);
+      gr.addColorStop(0, '#ffffff');
+      gr.addColorStop(0.4, b.coreColor || '#e0f2fe');
+      gr.addColorStop(0.75, b.color || '#38bdf8');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gr;
       ctx.beginPath();
-      ctx.arc(0, 0, 8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fef08a';
-      ctx.fillRect(-6, -2, 12, 4);
-    } else if (b.weapon === 'OVERDRIVE') {
-      ctx.fillStyle = b.color || '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(sx, sy, 13, 0, Math.PI * 2);
+      ctx.ellipse(-28, 0, 82, 42, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(sx, sy, 6, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (b.owner === 'enemy') {
-      // Glowing Contra orange/red enemy plasma orb
-      ctx.fillStyle = '#ef4444';
-      ctx.beginPath();
-      ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(sx, sy, 2.5, 0, Math.PI * 2);
+      ctx.ellipse(6, 0, 32, 18, 0, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      const r = b.weapon === 'S' ? 6.5 : b.weapon === 'M' ? 5.5 : 4.8;
-      ctx.fillStyle = b.color || '#fde047';
+      // Classic Hand-Blast Fireball Orb + Comet Tail
+      const pulse = 1 + Math.sin(simTime * 34 + i) * 0.14;
+      ctx.scale(pulse, pulse);
+      const gr = ctx.createRadialGradient(0, 0, 4, 0, 0, 32);
+      gr.addColorStop(0, '#ffffff');
+      gr.addColorStop(0.45, b.coreColor || '#fef08a');
+      gr.addColorStop(0.8, b.color || '#38bdf8');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gr;
       ctx.beginPath();
-      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.ellipse(-12, 0, 36, 22, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(sx, sy, r * 0.45, 0, Math.PI * 2);
+      ctx.arc(4, 0, 11, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
-  // Pooled sparks & smoke
-  for (let i = 0; i < particles.length; i++) {
-    const p = particles[i];
+  // 2. Classic Street Fighter Hit-Sparks & Block Shields
+  for (let i = 0; i < sparks.length; i++) {
+    const p = sparks[i];
     if (!p.active) continue;
+    const sx = vw * 0.5 + (p.x - camX);
     const t = Math.max(0, p.life / p.maxLife);
-    ctx.globalAlpha = t;
-    ctx.fillStyle = p.color;
-    ctx.fillRect(p.x - camX - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
-  }
-  ctx.globalAlpha = 1;
-
-  // Classic multi-ring Contra Explosions
-  for (let i = 0; i < explosions.length; i++) {
-    const ex = explosions[i];
-    if (!ex.active) continue;
-    const prog = 1 - ex.life / ex.maxLife;
-    const rad = ex.radius * (0.35 + prog * 0.9);
-    const sx = ex.x - camX;
     ctx.save();
-    ctx.globalAlpha = Math.max(0, 1 - prog);
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.arc(sx, ex.y, rad, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fb923c';
-    ctx.beginPath();
-    ctx.arc(sx, ex.y, rad * 0.72, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fef9c3';
-    ctx.beginPath();
-    ctx.arc(sx, ex.y, rad * 0.36, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.globalAlpha = t;
+    if (p.kind === 'burst') {
+      ctx.translate(sx, p.y);
+      ctx.rotate(p.rot || 0);
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 4;
+      const rad = p.size * (1.6 - t * 0.7);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * rad * 0.35, Math.sin(a) * rad * 0.35);
+        ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, rad * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = p.color;
+      ctx.fillRect(sx - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+    }
+    ctx.restore();
+  }
+
+  // 3. Arcade Floating Callouts ("COUNTER!", "GUARD BREAK!", "DAMAGE!")
+  for (let i = 0; i < popups.length; i++) {
+    const pop = popups[i];
+    if (!pop.active) continue;
+    const sx = vw * 0.5 + (pop.x - camX);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, pop.life * 2.2);
+    ctx.font = '900 18px "Segoe UI", Impact, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#090d16';
+    ctx.fillText(pop.text, sx + 2, pop.y + 2);
+    ctx.fillStyle = pop.color || '#fde047';
+    ctx.fillText(pop.text, sx, pop.y);
     ctx.restore();
   }
 }

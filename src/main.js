@@ -1,6 +1,6 @@
-/** DATM Contra 2D Lobby, Mode Switcher (Campaign / 1v1 Gunfight / Room ID Co-op & Duel), Style & Audio glue. */
+/** DATM Street Fighter 2D Lobby, Mode Tabs (VS CPU / Arcade Ladder / 1v1 Room ID), Style & Audio glue. */
 
-import { ContraGame } from './game.js';
+import { StreetFighterGame } from './game.js';
 import { RoomNetClient } from './net.js';
 import { sound } from './sound.js';
 
@@ -46,6 +46,7 @@ const ui = {
   joystickZone: document.getElementById('joystick-zone'),
   joystickKnob: document.getElementById('joystick-knob'),
   touchJump: document.getElementById('touch-jump'),
+  touchFireball: document.getElementById('touch-fireball'),
   touchBlock: document.getElementById('touch-block'),
   touchPunch: document.getElementById('touch-punch'),
   touchKick: document.getElementById('touch-kick'),
@@ -80,22 +81,20 @@ const ui = {
 
 const net = new RoomNetClient();
 const canvas = document.getElementById('game-canvas');
-const game = new ContraGame(canvas, ui, net);
+const game = new StreetFighterGame(canvas, ui, net);
 window.__shadowArena = { game, sound, net };
 
 let selectedChar = 'naruto';
 let selectedDiff = 'medium';
-let roomGameMode = 'campaign'; // 'campaign' | 'duel'
 
 const wsDot = document.getElementById('ws-dot');
 const tabSolo = document.getElementById('tab-solo');
-const tabDuel = document.getElementById('tab-duel');
+const tabArcade = document.getElementById('tab-arcade');
 const tabRoom = document.getElementById('tab-room');
 const panelSolo = document.getElementById('panel-solo');
-const panelDuel = document.getElementById('panel-duel');
+const panelArcade = document.getElementById('panel-arcade');
 const panelRoom = document.getElementById('panel-room');
-const roomModeCoop = document.getElementById('room-mode-coop');
-const roomModeDuel = document.getElementById('room-mode-duel');
+const selectRival = document.getElementById('select-rival');
 const roomIdleControls = document.getElementById('room-idle-controls');
 const roomActiveControls = document.getElementById('room-active-controls');
 const lobbyRoomCode = document.getElementById('lobby-room-code');
@@ -109,12 +108,12 @@ const btnRoomHost = document.getElementById('btn-room-host');
 const btnRoomJoin = document.getElementById('btn-room-join');
 
 function setModeTab(tab) {
-  const mode = tab === 'room' || tab === 'wifi' ? 'room' : tab === 'duel' ? 'duel' : 'solo';
+  const mode = tab === 'room' || tab === 'wifi' ? 'room' : tab === 'arcade' ? 'arcade' : 'solo';
   tabSolo?.classList.toggle('active', mode === 'solo');
-  tabDuel?.classList.toggle('active', mode === 'duel');
+  tabArcade?.classList.toggle('active', mode === 'arcade');
   tabRoom?.classList.toggle('active', mode === 'room');
   panelSolo?.classList.toggle('hidden', mode !== 'solo');
-  panelDuel?.classList.toggle('hidden', mode !== 'duel');
+  panelArcade?.classList.toggle('hidden', mode !== 'arcade');
   panelRoom?.classList.toggle('hidden', mode !== 'room');
 }
 
@@ -122,33 +121,14 @@ tabSolo?.addEventListener('click', () => {
   sound.playSwitch();
   setModeTab('solo');
 });
-tabDuel?.addEventListener('click', () => {
+tabArcade?.addEventListener('click', () => {
   sound.playSwitch();
-  setModeTab('duel');
+  setModeTab('arcade');
 });
 tabRoom?.addEventListener('click', () => {
   sound.playSwitch();
   setModeTab('room');
   net.detectCapabilities().catch(() => {});
-});
-
-function syncRoomModeButtons() {
-  roomModeCoop?.classList.toggle('active', roomGameMode === 'campaign');
-  roomModeDuel?.classList.toggle('active', roomGameMode === 'duel');
-}
-
-roomModeCoop?.addEventListener('click', () => {
-  roomGameMode = 'campaign';
-  sound.playSwitch();
-  syncRoomModeButtons();
-  if (net.roomCode && net.slot === 1) net.setGameMode('campaign');
-});
-
-roomModeDuel?.addEventListener('click', () => {
-  roomGameMode = 'duel';
-  sound.playSwitch();
-  syncRoomModeButtons();
-  if (net.roomCode && net.slot === 1) net.setGameMode('duel');
 });
 
 function showRoomError(msg) {
@@ -174,10 +154,18 @@ function heroName(id) {
 }
 
 function pickOpponentHero(p1Id) {
+  const chosen = selectRival?.value;
+  if (chosen && chosen !== 'auto' && HERO_META[chosen]) return chosen;
   if (p1Id === 'naruto') return 'itachi';
   if (p1Id === 'zyrethia') return 'doom';
   if (p1Id === 'doom') return 'zyrethia';
   return 'naruto';
+}
+
+function getLadderOpponent(p1Id, stageIdx) {
+  const rot = ['naruto', 'itachi', 'zyrethia', 'doom'].filter((id) => id !== p1Id);
+  rot.push(p1Id === 'doom' ? 'itachi' : 'doom');
+  return rot[(stageIdx - 1) % rot.length];
 }
 
 function renderRoomLobby(roomState) {
@@ -187,15 +175,10 @@ function renderRoomLobby(roomState) {
     return;
   }
   setModeTab('room');
-  roomGameMode = roomState.gameMode === 'duel' ? 'duel' : 'campaign';
-  syncRoomModeButtons();
   roomIdleControls?.classList.add('hidden');
   roomActiveControls?.classList.remove('hidden');
   if (lobbyRoomCode) lobbyRoomCode.textContent = roomState.code;
-  if (lobbySlotText) {
-    const modeLabel = roomGameMode === 'duel' ? '1v1 Gunfight' : '2P Co-op Campaign';
-    lobbySlotText.textContent = `You are P${net.slot} (${net.slot === 1 ? 'Host' : 'Guest'}) · ${modeLabel}`;
-  }
+  if (lobbySlotText) lobbySlotText.textContent = net.slot === 1 ? 'You are P1 (Host)' : 'You are P2 (Guest)';
   if (inviteUrlInput) inviteUrlInput.value = `${location.origin}/?room=${roomState.code}`;
 
   if (lobbyPlayers) {
@@ -214,7 +197,7 @@ function renderRoomLobby(roomState) {
       btnRoomStart.textContent = 'Waiting for P2…';
     } else if (net.slot === 1) {
       btnRoomStart.disabled = false;
-      btnRoomStart.textContent = roomGameMode === 'duel' ? 'Start 1v1 Gunfight!' : 'Start 2P Contra Co-op!';
+      btnRoomStart.textContent = 'Start 1v1 Fight!';
     } else {
       btnRoomStart.disabled = true;
       btnRoomStart.textContent = 'Host starting soon…';
@@ -222,7 +205,6 @@ function renderRoomLobby(roomState) {
   }
 }
 
-// Hero selection
 document.querySelectorAll('.char-card').forEach((card) => {
   card.addEventListener('click', () => {
     document.querySelectorAll('.char-card').forEach((c) => c.classList.remove('active'));
@@ -235,7 +217,6 @@ document.querySelectorAll('.char-card').forEach((card) => {
   });
 });
 
-// AI Rank selector
 document.querySelectorAll('.diff-btn[data-diff]').forEach((btn) => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.diff-btn[data-diff]').forEach((b) => b.classList.remove('active'));
@@ -245,30 +226,31 @@ document.querySelectorAll('.diff-btn[data-diff]').forEach((btn) => {
   });
 });
 
-// Start Solo Campaign (Side-Scroller)
+// Start 1v1 Quick Fight vs CPU
 document.getElementById('btn-start-solo')?.addEventListener('click', () => {
-  tryEnterMobileLandscape();
-  game.startMatch({
-    mode: 'solo',
-    gameMode: 'campaign',
-    p1Char: selectedChar,
-    p2Char: pickOpponentHero(selectedChar),
-    mySlot: 1,
-    aiDifficulty: selectedDiff,
-  });
-});
-
-// Start 1v1 Gunfight Arena vs AI
-document.getElementById('btn-start-duel')?.addEventListener('click', () => {
   const cpuChar = pickOpponentHero(selectedChar);
   tryEnterMobileLandscape();
   game.startMatch({
     mode: 'solo',
-    gameMode: 'duel',
     p1Char: selectedChar,
     p2Char: cpuChar,
     mySlot: 1,
     aiDifficulty: selectedDiff,
+    ladderMode: false,
+  });
+});
+
+// Start 4-Stage Arcade Ladder
+document.getElementById('btn-start-arcade')?.addEventListener('click', () => {
+  tryEnterMobileLandscape();
+  game.startMatch({
+    mode: 'solo',
+    p1Char: selectedChar,
+    p2Char: getLadderOpponent(selectedChar, 1),
+    mySlot: 1,
+    aiDifficulty: 'easy',
+    ladderMode: true,
+    ladderStage: 1,
   });
 });
 
@@ -278,7 +260,7 @@ btnRoomHost?.addEventListener('click', async () => {
   btnRoomHost.disabled = true;
   btnRoomHost.textContent = 'Creating Room…';
   try {
-    await net.createRoom(selectedChar, 'Host', { gameMode: roomGameMode });
+    await net.createRoom(selectedChar, 'Host', { gameMode: 'duel' });
   } catch (err) {
     showRoomError(err.message);
   } finally {
@@ -339,7 +321,6 @@ document.getElementById('btn-room-leave')?.addEventListener('click', () => {
   renderRoomLobby(null);
 });
 
-// Room events
 net.on('status', ({ connected }) => wsDot?.classList.toggle('online', connected));
 net.on('room_created', ({ roomState }) => renderRoomLobby(roomState));
 net.on('room_joined', ({ roomState }) => renderRoomLobby(roomState));
@@ -351,25 +332,23 @@ net.on('error', ({ reason }) => showRoomError(reason));
 net.on('match_start', ({ roomState }) => {
   const p1 = roomState.players[0]?.charId || 'naruto';
   const p2 = roomState.players[1]?.charId || 'itachi';
-  const gm = roomState.gameMode === 'duel' ? 'duel' : 'campaign';
   tryEnterMobileLandscape();
-  game.startMatch({ mode: 'online', gameMode: gm, p1Char: p1, p2Char: p2, mySlot: net.slot });
+  game.startMatch({ mode: 'online', p1Char: p1, p2Char: p2, mySlot: net.slot });
 });
 
-net.on('rematch_vote', () => game.showToast('Teammate / Opponent wants to Play Again!'));
+net.on('rematch_vote', () => game.showToast('Opponent wants a Rematch!'));
 
-// Visual Style & Audio Sync
 function syncStyleUi() {
-  const isRetro = game.shadowStyle === 'shadow';
-  const fullLabel = isRetro ? 'Style: Retro 8-Bit CRT' : 'Style: 2D Arcade';
+  const isNight = game.shadowStyle === 'shadow';
+  const fullLabel = isNight ? 'Style: Night CRT Dojo' : 'Style: 2D Arcade Sunset';
   if (ui.btnMenuStyle) {
     ui.btnMenuStyle.textContent = fullLabel;
-    ui.btnMenuStyle.classList.toggle('active', isRetro);
+    ui.btnMenuStyle.classList.toggle('active', isNight);
   }
   if (ui.btnPauseStyle) ui.btnPauseStyle.textContent = fullLabel;
   if (ui.btnHudStyle) {
-    ui.btnHudStyle.textContent = isRetro ? 'CRT' : '2D HD';
-    ui.btnHudStyle.classList.toggle('active', isRetro);
+    ui.btnHudStyle.textContent = isNight ? 'CRT' : '2D HD';
+    ui.btnHudStyle.classList.toggle('active', isNight);
   }
 }
 
@@ -378,13 +357,13 @@ function syncStyleUi() {
     const next = game.toggleShadowStyle();
     sound.playSwitch();
     syncStyleUi();
-    game.showToast(next === 'shadow' ? 'Retro 8-Bit CRT Filter!' : 'Full 2D Arcade HD!', 1.3);
+    game.showToast(next === 'shadow' ? 'Night CRT Dojo Mode!' : '2D Arcade Sunset Dojo!', 1.3);
   });
 });
 
 function syncAudioUi() {
   const sfxOn = sound.sfxEnabled;
-  const sfxText = `Auto Contra SFX: ${sfxOn ? 'ON' : 'OFF'}`;
+  const sfxText = `Auto Fight SFX: ${sfxOn ? 'ON' : 'OFF'}`;
 
   if (ui.btnHudSfx) {
     ui.btnHudSfx.textContent = `SFX: ${sfxOn ? 'ON' : 'OFF'}`;
@@ -406,7 +385,7 @@ syncStyleUi();
     const next = sound.toggleSfx();
     sound.unlock();
     if (next) sound.playSwitch();
-    game.showToast(`Auto Contra SFX: ${next ? 'ON' : 'OFF'}`, 1.4);
+    game.showToast(`Auto Fight SFX: ${next ? 'ON' : 'OFF'}`, 1.4);
   });
 });
 
@@ -514,7 +493,7 @@ async function tryEnterMobileLandscape() {
       await screen.orientation.lock('landscape');
     }
   } catch {
-    // Fallback handled by rotated landscape stage
+    // Fallback handled by CSS rotated landscape stage
   }
   syncMobileLandscapeUi();
 }
@@ -563,7 +542,6 @@ window.addEventListener('orientationchange', syncMobileLandscapeUi);
 syncFullscreenUi();
 syncMobileLandscapeUi();
 
-// HUD, Pause & End Screen buttons
 ui.btnTouchToggle?.addEventListener('click', () => game.input.toggleTouchControls());
 ui.btnPause?.addEventListener('click', () => {
   if (game.mode === 'wifi') game.backToMenu();
@@ -574,7 +552,15 @@ ui.btnQuality?.addEventListener('click', () => game.toggleQuality());
 ui.btnRestart?.addEventListener('click', () => {
   const p1 = game.fighters[0]?.charId || selectedChar;
   const p2 = game.fighters[1]?.charId || pickOpponentHero(p1);
-  game.startMatch({ mode: game.mode, gameMode: game.gameMode, p1Char: p1, p2Char: p2, mySlot: game.mySlot, aiDifficulty: selectedDiff });
+  game.startMatch({
+    mode: game.mode,
+    p1Char: p1,
+    p2Char: p2,
+    mySlot: game.mySlot,
+    aiDifficulty: selectedDiff,
+    ladderMode: game.ladderMode,
+    ladderStage: game.ladderStage,
+  });
 });
 ui.btnMainMenu?.addEventListener('click', () => {
   game.backToMenu();
@@ -584,11 +570,31 @@ ui.btnPlayAgain?.addEventListener('click', () => {
   if (game.mode === 'wifi' || game.mode === 'online') {
     net.sendRematch();
     ui.btnPlayAgain.disabled = true;
-    ui.btnPlayAgain.textContent = 'Waiting for peer…';
+    ui.btnPlayAgain.textContent = 'Waiting for opponent…';
+  } else if (game.ladderMode && game.p1Wins > game.p2Wins && game.ladderStage < 4) {
+    const nextStage = game.ladderStage + 1;
+    const diff = nextStage >= 3 ? 'hard' : 'medium';
+    game.startMatch({
+      mode: 'solo',
+      p1Char: selectedChar,
+      p2Char: getLadderOpponent(selectedChar, nextStage),
+      mySlot: 1,
+      aiDifficulty: diff,
+      ladderMode: true,
+      ladderStage: nextStage,
+    });
   } else {
     const p1 = game.fighters[0]?.charId || selectedChar;
     const p2 = game.fighters[1]?.charId || pickOpponentHero(p1);
-    game.startMatch({ mode: 'solo', gameMode: game.gameMode, p1Char: p1, p2Char: p2, mySlot: 1, aiDifficulty: selectedDiff });
+    game.startMatch({
+      mode: 'solo',
+      p1Char: p1,
+      p2Char: p2,
+      mySlot: 1,
+      aiDifficulty: selectedDiff,
+      ladderMode: game.ladderMode,
+      ladderStage: 1,
+    });
   }
 });
 ui.btnEndMenu?.addEventListener('click', () => {
@@ -730,7 +736,7 @@ ui.onReady = () => {
   assetsAreReady = true;
   if (ui.btnEnterLobby) {
     ui.btnEnterLobby.disabled = false;
-    ui.btnEnterLobby.textContent = introReplayMode ? 'BACK TO LOBBY →' : 'ENTER CONTRA ARENA →';
+    ui.btnEnterLobby.textContent = introReplayMode ? 'BACK TO LOBBY →' : 'ENTER STREET FIGHTER DOJO →';
   }
   const hasAutoRoom = Boolean(new URLSearchParams(location.search).get('room'));
   if (hasAutoRoom) {

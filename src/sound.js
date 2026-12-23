@@ -1250,6 +1250,52 @@ class SoundEngine {
       o.stop(t + 0.26);
     }
   }
+
+  playFireball(charId = 'naruto', pan = 0, slotKey = 'p1') {
+    if (!this._enabled || !this._canPlay(`fb:${slotKey}`, 0.12)) return;
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const out = this._spatialNode(pan, 'sfx');
+    const now = ctx.currentTime;
+
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = charId === 'doom' ? 'sawtooth' : 'triangle';
+    o.frequency.setValueAtTime(charId === 'zyrethia' ? 760 : 540, now);
+    o.frequency.exponentialRampToValueAtTime(160, now + 0.22);
+    g.gain.setValueAtTime(0.22, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    o.connect(g);
+    g.connect(out);
+    o.start(now);
+    o.stop(now + 0.25);
+
+    this.playCharacterVoice(charId, 'effort', pan, slotKey);
+  }
+
+  playSuperFlash(charId = 'naruto', pan = 0, slotKey = 'p1') {
+    if (!this._enabled || !this._canPlay(`superflash:${slotKey}`, 0.35)) return;
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const out = this.buses.events || this.masterGain;
+    const now = ctx.currentTime;
+
+    // Iconic Street Fighter Super Combo Freeze chime
+    for (const [freq, delay] of [[523, 0], [784, 0.04], [1046, 0.08], [1568, 0.12]]) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      const t = now + delay;
+      o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.16, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      o.connect(g);
+      g.connect(out);
+      o.start(t);
+      o.stop(t + 0.29);
+    }
+    this.playCharacterVoice(charId, 'heavy', pan, slotKey);
+  }
 }
 
 export const sound = new SoundEngine();

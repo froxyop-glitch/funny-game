@@ -477,15 +477,10 @@ function handleWsMessage(client, msg) {
     return;
   }
 
-  // Real-time combat & Contra co-op relay messages
+  // Real-time Street Fighter combat relay messages
   if (
     msg.type === 'state' ||
-    msg.type === 'shoot_event' ||
-    msg.type === 'special_event' ||
-    msg.type === 'enemy_hit' ||
-    msg.type === 'pickup_spawn' ||
-    msg.type === 'pickup_take' ||
-    msg.type === 'coop_sync' ||
+    msg.type === 'fireball_spawn' ||
     msg.type === 'hit_attempt' ||
     msg.type === 'damage_ack' ||
     msg.type === 'round_sync' ||
@@ -615,7 +610,7 @@ server.on('upgrade', (req, socket) => {
 });
 
 server.listen(port, '0.0.0.0', () => {
-  console.log('Shadow Arena 3D: DATM Gate (Online Room ID + Local WS) running on:');
+  console.log('DATM Street Fighter 2D (Online Room ID + Local WS) running on:');
   console.log(`  PC:     http://localhost:${port}/`);
   for (const l of getLanUrls()) {
     console.log(`  LAN (${l.iface}): ${l.url}/`);

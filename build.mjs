@@ -39,4 +39,4 @@ fs.copyFileSync(
 fs.copyFileSync(path.join(root, 'index.html'), path.join(dist, 'index.html'));
 fs.cpSync(path.join(root, 'src'), path.join(dist, 'src'), { recursive: true });
 
-console.log('Built static 2D Contra PC/Mobile game cleanly into dist/');
+console.log('Built static DATM Street Fighter 2D PC/Mobile game cleanly into dist/');

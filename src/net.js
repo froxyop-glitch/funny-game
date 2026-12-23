@@ -334,12 +334,7 @@ export class RoomNetClient {
 
         if (
           msg.type === 'state' ||
-          msg.type === 'shoot_event' ||
-          msg.type === 'special_event' ||
-          msg.type === 'enemy_hit' ||
-          msg.type === 'pickup_spawn' ||
-          msg.type === 'pickup_take' ||
-          msg.type === 'coop_sync' ||
+          msg.type === 'fireball_spawn' ||
           msg.type === 'hit_attempt' ||
           msg.type === 'damage_ack' ||
           msg.type === 'round_sync' ||
