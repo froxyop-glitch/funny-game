@@ -56,7 +56,7 @@ export class FightInputController {
         e.preventDefault();
       }
       if (!e.repeat) {
-        if (e.code === 'Escape' || e.code === 'KeyP') this._pauseEdge = true;
+        if (e.code === 'KeyP') this._pauseEdge = true;
         if (e.code === 'KeyJ' || e.code === 'KeyZ') this._edges.punch = true;
         if (e.code === 'KeyK' || e.code === 'KeyX') this._edges.kick = true;
         if (e.code === 'KeyL' || e.code === 'KeyC' || e.code === 'KeyE') this._edges.special = true;
@@ -86,8 +86,12 @@ export class FightInputController {
 
     if (zone && knob) {
       const updateKnob = (clientX, clientY) => {
-        const dx = clientX - this._joyOrigin.x;
-        const dy = clientY - this._joyOrigin.y;
+        const rawDx = clientX - this._joyOrigin.x;
+        const rawDy = clientY - this._joyOrigin.y;
+        const rotated = document.getElementById('app-stage')?.classList.contains('landscape-rotated');
+        // 90deg CW rotated stage maps screen +dy -> local right (+x), screen +dx -> local up (-y)
+        const dx = rotated ? rawDy : rawDx;
+        const dy = rotated ? -rawDx : rawDy;
         const dist = Math.hypot(dx, dy);
         const clamped = Math.min(dist, maxR);
         const ang = Math.atan2(dy, dx);

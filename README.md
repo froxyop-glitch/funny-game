@@ -1,6 +1,8 @@
 # Shadow Arena: DATM Gate (3D Fighting Game)
 
-A cross-platform **2.5D Shadow Fight–inspired 3D fighting game** featuring **Naruto Uzumaki**, **Itachi Uchiha**, **Zyrethia (The Onyx Ghostblade)**, and **Victor Von Doom** inside a 3D recreation of the **DATM Campus Gate** arena—with **Solo vs AI** (Genin / Jonin / Shadow Kage) and **1v1 Online Room ID Multiplayer** (WebRTC P2P across any network + local WS) across PC and mobile browsers.
+A cross-platform **2.5D Shadow Fight–inspired 3D fighting game** featuring **Naruto Uzumaki**, **Itachi Uchiha**, **Zyrethia (The Onyx Ghostblade)**, and **Victor Von Doom** inside a 3D recreation of the **DATM Campus Gate** arena—with **PC Fullscreen (`Esc`)**, **Mobile Landscape View Mode**, **Solo vs AI** (Genin / Jonin / Shadow Kage), and **1v1 Online Room ID Multiplayer** (WebRTC P2P across any network + local WS).
+
+**Author:** [Subhadip Sengupta](https://github.com/froxyop-glitch)
 
 ![Shadow Arena at DATM Gate](docs/screenshots/arena-pc.png)
 
@@ -50,3 +52,4 @@ npm run dev
 | **Kick / Low Sweep / Jump Kick** | `K` (`S + K` Sweep, Air `K` Jump Kick) | `KICK` |
 | **Shadow Special (50%+)** | `L` / `C` / `E` | `SHADOW` button |
 | **Block** | Hold `F` / `Shift` (or hold Back vs strikes) | Hold `BLOCK` button |
+| **Fullscreen / Pause Menu** | `Esc` (Fullscreen) · `P` (Menu) | Top HUD `Full` / `Land` / `Menu` |

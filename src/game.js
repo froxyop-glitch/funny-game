@@ -430,7 +430,8 @@ export class ShadowDuelGame {
     this.scene.background = new THREE.Color(0x9bc8e4);
     this.scene.fog = new THREE.FogExp2(0xcde2f0, 0.0085);
 
-    this.camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 320);
+    const { width, height } = this._getViewportSize();
+    this.camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 320);
 
     // Physical Rayleigh + Mie atmospheric sky shader
     const sunDir = new THREE.Vector3(-0.46, 0.72, 0.52).normalize();
@@ -498,10 +499,28 @@ export class ShadowDuelGame {
     this._buildProceduralHdrEnvironment();
   }
 
+  _getViewportSize() {
+    const stage = typeof document !== 'undefined' ? document.getElementById('app-stage') : null;
+    if (stage?.classList.contains('landscape-rotated')) {
+      return { width: Math.max(1, window.innerHeight), height: Math.max(1, window.innerWidth) };
+    }
+    return { width: Math.max(1, window.innerWidth), height: Math.max(1, window.innerHeight) };
+  }
+
+  refreshViewport() {
+    const { width, height } = this._getViewportSize();
+    if (this.camera) {
+      this.camera.aspect = width / height;
+      this.camera.updateProjectionMatrix();
+    }
+    this._applyQuality();
+  }
+
   _applyQuality() {
+    const { width, height } = this._getViewportSize();
     const maxPr = this.highQuality ? 2 : 1.15;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPr));
-    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.renderer.setSize(width, height, false);
     this.renderer.shadowMap.enabled = this.highQuality;
     if (this.ui.btnQuality) {
       this.ui.btnQuality.textContent = `Graphics: ${this.highQuality ? 'High' : 'Mobile Eco'}`;
@@ -559,9 +578,7 @@ export class ShadowDuelGame {
 
   _bindResize() {
     window.addEventListener('resize', () => {
-      this.camera.aspect = window.innerWidth / window.innerHeight;
-      this.camera.updateProjectionMatrix();
-      this._applyQuality();
+      this.refreshViewport();
     });
   }
 
@@ -2074,7 +2091,8 @@ export class ShadowDuelGame {
     const midX = (f1.pos.x + f2.pos.x) * 0.5;
     const dist = Math.abs(f2.pos.x - f1.pos.x);
     const maxY = Math.max(f1.pos.y, f2.pos.y);
-    const aspect = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
+    const vp = this._getViewportSize();
+    const aspect = Math.max(0.5, vp.width / vp.height);
     const portraitPad = aspect < 1.0 ? (1.0 - aspect) * 4.4 : 0;
 
     if (this.gameState === 'menu') {

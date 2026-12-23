@@ -1,9 +1,9 @@
 {
-  "name": "Edo Street Patrol 3D",
-  "short_name": "EdoPatrol3D",
+  "name": "Shadow Arena 3D — DATM Gate",
+  "short_name": "ShadowArena",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#0d1321",
-  "theme_color": "#1d2d44"
+  "background_color": "#090810",
+  "theme_color": "#e11d48"
 }

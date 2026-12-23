@@ -50,6 +50,14 @@ const ui = {
   btnHudSfx: document.getElementById('btn-hud-sfx'),
   btnMenuSfx: document.getElementById('btn-menu-sfx'),
   btnSound: document.getElementById('btn-sound'),
+  btnMenuFullscreen: document.getElementById('btn-menu-fullscreen'),
+  btnHudFullscreen: document.getElementById('btn-hud-fullscreen'),
+  btnPauseFullscreen: document.getElementById('btn-pause-fullscreen'),
+  btnMenuLandscape: document.getElementById('btn-menu-landscape'),
+  btnHudLandscape: document.getElementById('btn-hud-landscape'),
+  btnAuthorGithub: document.getElementById('btn-author-github'),
+  btnLoadingAuthor: document.getElementById('btn-loading-author'),
+  appStage: document.getElementById('app-stage'),
   btnMenuStyle: document.getElementById('btn-menu-style'),
   btnHudStyle: document.getElementById('btn-hud-style'),
   btnPauseStyle: document.getElementById('btn-pause-style'),
@@ -202,6 +210,7 @@ document.querySelectorAll('.diff-btn').forEach((btn) => {
 // Start Solo Arena
 document.getElementById('btn-start-solo')?.addEventListener('click', () => {
   const cpuChar = pickOpponentHero(selectedChar);
+  tryEnterMobileLandscape();
   game.startMatch({ mode: 'solo', p1Char: selectedChar, p2Char: cpuChar, mySlot: 1, aiDifficulty: selectedDiff });
 });
 
@@ -340,6 +349,162 @@ syncStyleUi();
     game.showToast(`Auto Character SFX: ${next ? 'ON' : 'OFF'}`, 1.4);
   });
 });
+
+// Author intro GitHub link feedback
+[ui.btnAuthorGithub, ui.btnLoadingAuthor].forEach((btn) => {
+  btn?.addEventListener('click', () => sound.playSwitch());
+});
+
+// PC Fullscreen with Esc button + Toolbar Toggles
+function getFullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+async function enterFullscreen() {
+  const el = document.documentElement;
+  try {
+    if (el.requestFullscreen) await el.requestFullscreen();
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  } catch {
+    // Fullscreen requires an active browser user gesture (key/click within 5s)
+  }
+  return Boolean(getFullscreenElement());
+}
+
+async function exitFullscreen() {
+  try {
+    if (document.exitFullscreen) await document.exitFullscreen();
+    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+
+async function toggleFullscreen(fromEsc = false) {
+  sound.playSwitch();
+  if (getFullscreenElement()) {
+    await exitFullscreen();
+  } else {
+    const ok = await enterFullscreen();
+    if (ok) {
+      game.showToast('Fullscreen ON (Press Esc to exit)', 1.5);
+    } else if (fromEsc) {
+      game.showToast('Click anywhere or tap Fullscreen (Esc) button to enter fullscreen', 2.0);
+    }
+  }
+  syncFullscreenUi();
+}
+
+function syncFullscreenUi() {
+  const active = Boolean(getFullscreenElement());
+  if (!active) lastFullscreenExitAt = performance.now();
+  if (ui.btnMenuFullscreen) {
+    ui.btnMenuFullscreen.textContent = `Fullscreen (Esc): ${active ? 'ON' : 'OFF'}`;
+    ui.btnMenuFullscreen.classList.toggle('active', active);
+  }
+  if (ui.btnPauseFullscreen) {
+    ui.btnPauseFullscreen.textContent = `Fullscreen (Esc): ${active ? 'ON' : 'OFF'}`;
+  }
+  if (ui.btnHudFullscreen) {
+    ui.btnHudFullscreen.textContent = active ? 'Exit Full' : 'Full';
+    ui.btnHudFullscreen.classList.toggle('active', active);
+  }
+  game.refreshViewport();
+}
+
+let lastFullscreenExitAt = 0;
+
+document.addEventListener('fullscreenchange', syncFullscreenUi);
+document.addEventListener('webkitfullscreenchange', syncFullscreenUi);
+
+[ui.btnMenuFullscreen, ui.btnHudFullscreen, ui.btnPauseFullscreen].forEach((btn) => {
+  btn?.addEventListener('click', () => {
+    btn.blur();
+    toggleFullscreen(false);
+  });
+});
+
+// Esc key enters Fullscreen on PC (or exits if browser did not exit already)
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Escape' || e.repeat) return;
+  if (performance.now() - lastFullscreenExitAt < 250) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') {
+    document.activeElement.blur();
+  }
+  toggleFullscreen(true);
+});
+
+// Mobile Landscape View Mode (Native Orientation Lock + CSS Portrait-to-Landscape Stage)
+let landscapeViewEnabled = true;
+
+function isMobileEnvironment() {
+  const uaMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  const coarse = window.matchMedia?.('(pointer: coarse)')?.matches;
+  const touchCap = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  const compactDims = Math.max(window.innerWidth, window.innerHeight) <= 960 && Math.min(window.innerWidth, window.innerHeight) <= 560;
+  return Boolean(uaMobile || coarse || (touchCap && compactDims));
+}
+
+async function tryEnterMobileLandscape() {
+  if (!isMobileEnvironment() || !landscapeViewEnabled) return;
+  try {
+    if (!getFullscreenElement()) {
+      await enterFullscreen();
+    }
+    if (screen.orientation?.lock) {
+      await screen.orientation.lock('landscape');
+    }
+  } catch {
+    // Fallback handled smoothly by CSS rotated landscape stage
+  }
+  syncMobileLandscapeUi();
+}
+
+function syncMobileLandscapeUi() {
+  const mobile = isMobileEnvironment();
+  const isPortrait = window.innerHeight > window.innerWidth;
+  const useRotatedStage = Boolean(mobile && landscapeViewEnabled && isPortrait);
+
+  if (ui.appStage) {
+    ui.appStage.classList.toggle('landscape-rotated', useRotatedStage);
+  }
+  document.body.classList.toggle('mobile-landscape-active', Boolean(mobile && landscapeViewEnabled));
+
+  // Keep touch controls visible when mobile landscape is active
+  if (mobile && !game.input.touchVisible) {
+    game.input.touchVisible = true;
+    game.input.syncTouchVisibility();
+  }
+
+  if (ui.btnMenuLandscape) {
+    ui.btnMenuLandscape.classList.toggle('hidden', !mobile);
+    ui.btnMenuLandscape.textContent = `Landscape View: ${landscapeViewEnabled ? 'ON' : 'OFF'}`;
+    ui.btnMenuLandscape.classList.toggle('active', landscapeViewEnabled);
+  }
+  if (ui.btnHudLandscape) {
+    ui.btnHudLandscape.classList.toggle('hidden', !mobile);
+    ui.btnHudLandscape.textContent = landscapeViewEnabled ? 'Land: ON' : 'Land: OFF';
+    ui.btnHudLandscape.classList.toggle('active', landscapeViewEnabled);
+  }
+
+  game.refreshViewport();
+}
+
+[ui.btnMenuLandscape, ui.btnHudLandscape].forEach((btn) => {
+  btn?.addEventListener('click', () => {
+    landscapeViewEnabled = !landscapeViewEnabled;
+    sound.playSwitch();
+    if (landscapeViewEnabled) tryEnterMobileLandscape();
+    syncMobileLandscapeUi();
+    game.showToast(landscapeViewEnabled ? 'Landscape View Mode ON' : 'Portrait Auto View', 1.4);
+  });
+});
+
+window.addEventListener('resize', syncMobileLandscapeUi);
+window.addEventListener('orientationchange', syncMobileLandscapeUi);
+syncFullscreenUi();
+syncMobileLandscapeUi();
 
 // HUD, Pause, End buttons
 ui.btnTouchToggle?.addEventListener('click', () => game.input.toggleTouchControls());
