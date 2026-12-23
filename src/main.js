@@ -1,6 +1,6 @@
-/** Shadow Arena Lobby, Mode Tabs (Solo AI / 1v1 Room ID), Style & Audio glue. */
+/** DATM Contra 2D Lobby, Mode Switcher (Campaign / 1v1 Gunfight / Room ID Co-op & Duel), Style & Audio glue. */
 
-import { ShadowDuelGame } from './game.js';
+import { ContraGame } from './game.js';
 import { RoomNetClient } from './net.js';
 import { sound } from './sound.js';
 
@@ -80,17 +80,22 @@ const ui = {
 
 const net = new RoomNetClient();
 const canvas = document.getElementById('game-canvas');
-const game = new ShadowDuelGame(canvas, ui, net);
+const game = new ContraGame(canvas, ui, net);
 window.__shadowArena = { game, sound, net };
 
 let selectedChar = 'naruto';
 let selectedDiff = 'medium';
+let roomGameMode = 'campaign'; // 'campaign' | 'duel'
 
 const wsDot = document.getElementById('ws-dot');
 const tabSolo = document.getElementById('tab-solo');
+const tabDuel = document.getElementById('tab-duel');
 const tabRoom = document.getElementById('tab-room');
 const panelSolo = document.getElementById('panel-solo');
+const panelDuel = document.getElementById('panel-duel');
 const panelRoom = document.getElementById('panel-room');
+const roomModeCoop = document.getElementById('room-mode-coop');
+const roomModeDuel = document.getElementById('room-mode-duel');
 const roomIdleControls = document.getElementById('room-idle-controls');
 const roomActiveControls = document.getElementById('room-active-controls');
 const lobbyRoomCode = document.getElementById('lobby-room-code');
@@ -104,21 +109,46 @@ const btnRoomHost = document.getElementById('btn-room-host');
 const btnRoomJoin = document.getElementById('btn-room-join');
 
 function setModeTab(tab) {
-  const isRoom = tab === 'room' || tab === 'wifi';
-  tabSolo?.classList.toggle('active', !isRoom);
-  tabRoom?.classList.toggle('active', isRoom);
-  panelSolo?.classList.toggle('hidden', isRoom);
-  panelRoom?.classList.toggle('hidden', !isRoom);
+  const mode = tab === 'room' || tab === 'wifi' ? 'room' : tab === 'duel' ? 'duel' : 'solo';
+  tabSolo?.classList.toggle('active', mode === 'solo');
+  tabDuel?.classList.toggle('active', mode === 'duel');
+  tabRoom?.classList.toggle('active', mode === 'room');
+  panelSolo?.classList.toggle('hidden', mode !== 'solo');
+  panelDuel?.classList.toggle('hidden', mode !== 'duel');
+  panelRoom?.classList.toggle('hidden', mode !== 'room');
 }
 
 tabSolo?.addEventListener('click', () => {
   sound.playSwitch();
   setModeTab('solo');
 });
+tabDuel?.addEventListener('click', () => {
+  sound.playSwitch();
+  setModeTab('duel');
+});
 tabRoom?.addEventListener('click', () => {
   sound.playSwitch();
   setModeTab('room');
   net.detectCapabilities().catch(() => {});
+});
+
+function syncRoomModeButtons() {
+  roomModeCoop?.classList.toggle('active', roomGameMode === 'campaign');
+  roomModeDuel?.classList.toggle('active', roomGameMode === 'duel');
+}
+
+roomModeCoop?.addEventListener('click', () => {
+  roomGameMode = 'campaign';
+  sound.playSwitch();
+  syncRoomModeButtons();
+  if (net.roomCode && net.slot === 1) net.setGameMode('campaign');
+});
+
+roomModeDuel?.addEventListener('click', () => {
+  roomGameMode = 'duel';
+  sound.playSwitch();
+  syncRoomModeButtons();
+  if (net.roomCode && net.slot === 1) net.setGameMode('duel');
 });
 
 function showRoomError(msg) {
@@ -143,10 +173,6 @@ function heroName(id) {
   return (HERO_META[id] || HERO_META.naruto).full;
 }
 
-function heroShort(id) {
-  return (HERO_META[id] || HERO_META.naruto).short;
-}
-
 function pickOpponentHero(p1Id) {
   if (p1Id === 'naruto') return 'itachi';
   if (p1Id === 'zyrethia') return 'doom';
@@ -161,10 +187,15 @@ function renderRoomLobby(roomState) {
     return;
   }
   setModeTab('room');
+  roomGameMode = roomState.gameMode === 'duel' ? 'duel' : 'campaign';
+  syncRoomModeButtons();
   roomIdleControls?.classList.add('hidden');
   roomActiveControls?.classList.remove('hidden');
   if (lobbyRoomCode) lobbyRoomCode.textContent = roomState.code;
-  if (lobbySlotText) lobbySlotText.textContent = net.slot === 1 ? 'You are P1 (Host)' : 'You are P2 (Guest)';
+  if (lobbySlotText) {
+    const modeLabel = roomGameMode === 'duel' ? '1v1 Gunfight' : '2P Co-op Campaign';
+    lobbySlotText.textContent = `You are P${net.slot} (${net.slot === 1 ? 'Host' : 'Guest'}) · ${modeLabel}`;
+  }
   if (inviteUrlInput) inviteUrlInput.value = `${location.origin}/?room=${roomState.code}`;
 
   if (lobbyPlayers) {
@@ -183,7 +214,7 @@ function renderRoomLobby(roomState) {
       btnRoomStart.textContent = 'Waiting for P2…';
     } else if (net.slot === 1) {
       btnRoomStart.disabled = false;
-      btnRoomStart.textContent = 'Start 1v1 Fight!';
+      btnRoomStart.textContent = roomGameMode === 'duel' ? 'Start 1v1 Gunfight!' : 'Start 2P Contra Co-op!';
     } else {
       btnRoomStart.disabled = true;
       btnRoomStart.textContent = 'Host starting soon…';
@@ -191,7 +222,7 @@ function renderRoomLobby(roomState) {
   }
 }
 
-// Hero cards
+// Hero selection
 document.querySelectorAll('.char-card').forEach((card) => {
   card.addEventListener('click', () => {
     document.querySelectorAll('.char-card').forEach((c) => c.classList.remove('active'));
@@ -204,30 +235,50 @@ document.querySelectorAll('.char-card').forEach((card) => {
   });
 });
 
-// AI Rank buttons
-document.querySelectorAll('.diff-btn').forEach((btn) => {
+// AI Rank selector
+document.querySelectorAll('.diff-btn[data-diff]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.diff-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.diff-btn[data-diff]').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     selectedDiff = btn.dataset.diff || 'medium';
     sound.playSwitch();
   });
 });
 
-// Start Solo Arena
+// Start Solo Campaign (Side-Scroller)
 document.getElementById('btn-start-solo')?.addEventListener('click', () => {
-  const cpuChar = pickOpponentHero(selectedChar);
   tryEnterMobileLandscape();
-  game.startMatch({ mode: 'solo', p1Char: selectedChar, p2Char: cpuChar, mySlot: 1, aiDifficulty: selectedDiff });
+  game.startMatch({
+    mode: 'solo',
+    gameMode: 'campaign',
+    p1Char: selectedChar,
+    p2Char: pickOpponentHero(selectedChar),
+    mySlot: 1,
+    aiDifficulty: selectedDiff,
+  });
 });
 
-// Online Room ID 1v1 actions
+// Start 1v1 Gunfight Arena vs AI
+document.getElementById('btn-start-duel')?.addEventListener('click', () => {
+  const cpuChar = pickOpponentHero(selectedChar);
+  tryEnterMobileLandscape();
+  game.startMatch({
+    mode: 'solo',
+    gameMode: 'duel',
+    p1Char: selectedChar,
+    p2Char: cpuChar,
+    mySlot: 1,
+    aiDifficulty: selectedDiff,
+  });
+});
+
+// Online Room ID Hosting & Joining
 btnRoomHost?.addEventListener('click', async () => {
   showRoomError('');
   btnRoomHost.disabled = true;
   btnRoomHost.textContent = 'Creating Room…';
   try {
-    await net.createRoom(selectedChar, 'Host');
+    await net.createRoom(selectedChar, 'Host', { gameMode: roomGameMode });
   } catch (err) {
     showRoomError(err.message);
   } finally {
@@ -288,7 +339,7 @@ document.getElementById('btn-room-leave')?.addEventListener('click', () => {
   renderRoomLobby(null);
 });
 
-// Room connection & signaling lifecycle events
+// Room events
 net.on('status', ({ connected }) => wsDot?.classList.toggle('online', connected));
 net.on('room_created', ({ roomState }) => renderRoomLobby(roomState));
 net.on('room_joined', ({ roomState }) => renderRoomLobby(roomState));
@@ -300,23 +351,25 @@ net.on('error', ({ reason }) => showRoomError(reason));
 net.on('match_start', ({ roomState }) => {
   const p1 = roomState.players[0]?.charId || 'naruto';
   const p2 = roomState.players[1]?.charId || 'itachi';
-  game.startMatch({ mode: 'online', p1Char: p1, p2Char: p2, mySlot: net.slot });
+  const gm = roomState.gameMode === 'duel' ? 'duel' : 'campaign';
+  tryEnterMobileLandscape();
+  game.startMatch({ mode: 'online', gameMode: gm, p1Char: p1, p2Char: p2, mySlot: net.slot });
 });
 
-net.on('rematch_vote', () => game.showToast('Opponent wants a Rematch!'));
+net.on('rematch_vote', () => game.showToast('Teammate / Opponent wants to Play Again!'));
 
 // Visual Style & Audio Sync
 function syncStyleUi() {
-  const isShadow = game.shadowStyle === 'shadow';
-  const fullLabel = isShadow ? 'Style: Shadow Silhouette' : 'Style: 3D Heroes';
+  const isRetro = game.shadowStyle === 'shadow';
+  const fullLabel = isRetro ? 'Style: Retro 8-Bit CRT' : 'Style: 2D Arcade';
   if (ui.btnMenuStyle) {
     ui.btnMenuStyle.textContent = fullLabel;
-    ui.btnMenuStyle.classList.toggle('active', isShadow);
+    ui.btnMenuStyle.classList.toggle('active', isRetro);
   }
   if (ui.btnPauseStyle) ui.btnPauseStyle.textContent = fullLabel;
   if (ui.btnHudStyle) {
-    ui.btnHudStyle.textContent = isShadow ? 'Shadow' : '3D';
-    ui.btnHudStyle.classList.toggle('active', isShadow);
+    ui.btnHudStyle.textContent = isRetro ? 'CRT' : '2D HD';
+    ui.btnHudStyle.classList.toggle('active', isRetro);
   }
 }
 
@@ -325,13 +378,13 @@ function syncStyleUi() {
     const next = game.toggleShadowStyle();
     sound.playSwitch();
     syncStyleUi();
-    game.showToast(next === 'shadow' ? 'Shadow Silhouette Style!' : 'Full 3D Heroes Style!', 1.3);
+    game.showToast(next === 'shadow' ? 'Retro 8-Bit CRT Filter!' : 'Full 2D Arcade HD!', 1.3);
   });
 });
 
 function syncAudioUi() {
   const sfxOn = sound.sfxEnabled;
-  const sfxText = `Auto Fight SFX: ${sfxOn ? 'ON' : 'OFF'}`;
+  const sfxText = `Auto Contra SFX: ${sfxOn ? 'ON' : 'OFF'}`;
 
   if (ui.btnHudSfx) {
     ui.btnHudSfx.textContent = `SFX: ${sfxOn ? 'ON' : 'OFF'}`;
@@ -353,16 +406,15 @@ syncStyleUi();
     const next = sound.toggleSfx();
     sound.unlock();
     if (next) sound.playSwitch();
-    game.showToast(`Auto Character SFX: ${next ? 'ON' : 'OFF'}`, 1.4);
+    game.showToast(`Auto Contra SFX: ${next ? 'ON' : 'OFF'}`, 1.4);
   });
 });
 
-// Author intro GitHub link feedback
 [ui.btnAuthorGithub, ui.btnLoadingAuthor].forEach((btn) => {
   btn?.addEventListener('click', () => sound.playSwitch());
 });
 
-// PC Fullscreen with Esc button + Toolbar Toggles
+// PC Fullscreen (Esc)
 function getFullscreenElement() {
   return document.fullscreenElement || document.webkitFullscreenElement || null;
 }
@@ -373,7 +425,7 @@ async function enterFullscreen() {
     if (el.requestFullscreen) await el.requestFullscreen();
     else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
   } catch {
-    // Fullscreen requires an active browser user gesture (key/click within 5s)
+    // Fullscreen requires an active browser user gesture
   }
   return Boolean(getFullscreenElement());
 }
@@ -383,7 +435,7 @@ async function exitFullscreen() {
     if (document.exitFullscreen) await document.exitFullscreen();
     else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
   } catch {
-    // Ignore cleanup errors
+    // Ignore
   }
 }
 
@@ -431,7 +483,6 @@ document.addEventListener('webkitfullscreenchange', syncFullscreenUi);
   });
 });
 
-// Esc key enters Fullscreen on PC (or exits if browser did not exit already)
 window.addEventListener('keydown', (e) => {
   if (e.code !== 'Escape' || e.repeat) return;
   if (performance.now() - lastFullscreenExitAt < 250) return;
@@ -442,7 +493,7 @@ window.addEventListener('keydown', (e) => {
   toggleFullscreen(true);
 });
 
-// Mobile Landscape View Mode (Native Orientation Lock + CSS Portrait-to-Landscape Stage)
+// Mobile Landscape View Mode
 let landscapeViewEnabled = true;
 
 function isMobileEnvironment() {
@@ -463,7 +514,7 @@ async function tryEnterMobileLandscape() {
       await screen.orientation.lock('landscape');
     }
   } catch {
-    // Fallback handled smoothly by CSS rotated landscape stage
+    // Fallback handled by rotated landscape stage
   }
   syncMobileLandscapeUi();
 }
@@ -478,7 +529,6 @@ function syncMobileLandscapeUi() {
   }
   document.body.classList.toggle('mobile-landscape-active', Boolean(mobile && landscapeViewEnabled));
 
-  // Keep touch controls visible when mobile landscape is active
   if (mobile && !game.input.touchVisible) {
     game.input.touchVisible = true;
     game.input.syncTouchVisibility();
@@ -513,7 +563,7 @@ window.addEventListener('orientationchange', syncMobileLandscapeUi);
 syncFullscreenUi();
 syncMobileLandscapeUi();
 
-// HUD, Pause, End buttons
+// HUD, Pause & End Screen buttons
 ui.btnTouchToggle?.addEventListener('click', () => game.input.toggleTouchControls());
 ui.btnPause?.addEventListener('click', () => {
   if (game.mode === 'wifi') game.backToMenu();
@@ -524,7 +574,7 @@ ui.btnQuality?.addEventListener('click', () => game.toggleQuality());
 ui.btnRestart?.addEventListener('click', () => {
   const p1 = game.fighters[0]?.charId || selectedChar;
   const p2 = game.fighters[1]?.charId || pickOpponentHero(p1);
-  game.startMatch({ mode: game.mode, p1Char: p1, p2Char: p2, mySlot: game.mySlot, aiDifficulty: selectedDiff });
+  game.startMatch({ mode: game.mode, gameMode: game.gameMode, p1Char: p1, p2Char: p2, mySlot: game.mySlot, aiDifficulty: selectedDiff });
 });
 ui.btnMainMenu?.addEventListener('click', () => {
   game.backToMenu();
@@ -534,11 +584,11 @@ ui.btnPlayAgain?.addEventListener('click', () => {
   if (game.mode === 'wifi' || game.mode === 'online') {
     net.sendRematch();
     ui.btnPlayAgain.disabled = true;
-    ui.btnPlayAgain.textContent = 'Waiting for opponent…';
+    ui.btnPlayAgain.textContent = 'Waiting for peer…';
   } else {
     const p1 = game.fighters[0]?.charId || selectedChar;
     const p2 = game.fighters[1]?.charId || pickOpponentHero(p1);
-    game.startMatch({ mode: 'solo', p1Char: p1, p2Char: p2, mySlot: 1, aiDifficulty: selectedDiff });
+    game.startMatch({ mode: 'solo', gameMode: game.gameMode, p1Char: p1, p2Char: p2, mySlot: 1, aiDifficulty: selectedDiff });
   }
 });
 ui.btnEndMenu?.addEventListener('click', () => {
@@ -546,7 +596,7 @@ ui.btnEndMenu?.addEventListener('click', () => {
   renderRoomLobby(null);
 });
 
-// Initialize room capability detection and auto-join ?room=CODE links
+// Interactive Video Loading Intro Controls
 let introAutoDismissed = false;
 let assetsAreReady = false;
 let introReplayMode = false;
@@ -625,7 +675,6 @@ if (ui.loadingVideo) {
     }
   });
 
-  // Clicking anywhere on the intro video unlocks sound on first tap or toggles play/pause afterward
   vid.addEventListener('click', () => {
     sound.unlock();
     if (vid.muted) {
@@ -681,7 +730,7 @@ ui.onReady = () => {
   assetsAreReady = true;
   if (ui.btnEnterLobby) {
     ui.btnEnterLobby.disabled = false;
-    ui.btnEnterLobby.textContent = introReplayMode ? 'BACK TO LOBBY →' : 'ENTER SHADOW ARENA →';
+    ui.btnEnterLobby.textContent = introReplayMode ? 'BACK TO LOBBY →' : 'ENTER CONTRA ARENA →';
   }
   const hasAutoRoom = Boolean(new URLSearchParams(location.search).get('room'));
   if (hasAutoRoom) {

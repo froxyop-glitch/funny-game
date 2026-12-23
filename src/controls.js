@@ -1,6 +1,6 @@
-/** Unified PC (Keyboard with Double-Tap Dash + Crouch Combos) & Mobile (Virtual Fighting Stick + Buttons) input controller. */
+/** Unified PC (8-Way Contra Keyboard + Hold-to-Fire) & Mobile (8-Way Virtual Stick + Contra Pad) input controller. */
 
-export class FightInputController {
+export class ContraInputController {
   constructor(ui) {
     this.ui = ui;
     this.keys = new Set();
@@ -11,6 +11,8 @@ export class FightInputController {
     this.joyX = 0;
     this.joyY = 0;
     this.touchBlockHeld = false;
+    this.touchFireHeld = false;
+    this.touchProneHeld = false;
     this._joyTouchId = null;
     this._joyOrigin = { x: 0, y: 0 };
 
@@ -57,10 +59,9 @@ export class FightInputController {
       }
       if (!e.repeat) {
         if (e.code === 'KeyP') this._pauseEdge = true;
-        if (e.code === 'KeyJ' || e.code === 'KeyZ') this._edges.punch = true;
-        if (e.code === 'KeyK' || e.code === 'KeyX') this._edges.kick = true;
+        if (e.code === 'KeyJ' || e.code === 'KeyZ' || e.code === 'Enter') this._edges.punch = true;
+        if (e.code === 'Space' || e.code === 'KeyK' || e.code === 'KeyX') this._edges.jump = true;
         if (e.code === 'KeyL' || e.code === 'KeyC' || e.code === 'KeyE') this._edges.special = true;
-        if (e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') this._edges.jump = true;
         if (e.code === 'KeyA' || e.code === 'ArrowLeft') this._registerDirTap(-1);
         if (e.code === 'KeyD' || e.code === 'ArrowRight') this._registerDirTap(1);
       }
@@ -74,6 +75,8 @@ export class FightInputController {
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.touchBlockHeld = false;
+      this.touchFireHeld = false;
+      this.touchProneHeld = false;
       this.joyX = 0;
       this.joyY = 0;
     });
@@ -101,15 +104,7 @@ export class FightInputController {
         this.joyX = dist > 8 ? kx / maxR : 0;
         this.joyY = dist > 8 ? -ky / maxR : 0;
 
-        // Upward full flick triggers Jump cleanly
-        if (this.joyY > 0.78 && !this._joyJumpLatched) {
-          this._edges.jump = true;
-          this._joyJumpLatched = true;
-        } else if (this.joyY < 0.45) {
-          this._joyJumpLatched = false;
-        }
-
-        // Detect crisp horizontal double-flick on touch stick for Dash
+        // Detect horizontal double-flick on touch stick for Dash
         const zoneDir = this.joyX > 0.65 ? 1 : this.joyX < -0.65 ? -1 : 0;
         if (zoneDir !== 0 && zoneDir !== this._lastJoyZoneDir) {
           this._registerDirTap(zoneDir);
@@ -122,7 +117,6 @@ export class FightInputController {
         this.joyX = 0;
         this.joyY = 0;
         this._lastJoyZoneDir = 0;
-        this._joyJumpLatched = false;
         knob.style.transform = 'translate(0px, 0px)';
       };
 
@@ -152,6 +146,28 @@ export class FightInputController {
       zone.addEventListener('touchcancel', resetKnob);
     }
 
+    const bindHoldBtn = (btn, flagKey, edgeKey = null) => {
+      if (!btn) return;
+      const start = (e) => {
+        e.preventDefault();
+        this[flagKey] = true;
+        if (edgeKey) this._edges[edgeKey] = true;
+        btn.classList.add('held');
+      };
+      const end = (e) => {
+        if (e) e.preventDefault();
+        this[flagKey] = false;
+        btn.classList.remove('held');
+      };
+      btn.addEventListener('touchstart', start, { passive: false });
+      btn.addEventListener('touchend', end, { passive: false });
+      btn.addEventListener('touchcancel', end);
+      btn.addEventListener('mousedown', start);
+      window.addEventListener('mouseup', () => {
+        if (this[flagKey]) end();
+      });
+    };
+
     const bindTap = (btn, edgeKey) => {
       if (!btn) return;
       const fire = (e) => {
@@ -162,36 +178,23 @@ export class FightInputController {
       btn.addEventListener('mousedown', fire);
     };
 
-    bindTap(this.ui.touchPunch, 'punch');
-    bindTap(this.ui.touchKick, 'kick');
+    // FIRE button holds auto-fire smoothly on mobile & desktop mouse
+    bindHoldBtn(this.ui.touchPunch, 'touchFireHeld', 'punch');
+    // Aim-Lock button holds stance
+    bindHoldBtn(this.ui.touchBlock, 'touchBlockHeld', null);
+    // PRONE button ducks low or pairs with JUMP to drop through catwalks
+    bindHoldBtn(this.ui.touchJump, 'touchProneHeld', null);
+    // Big JUMP button triggers somersault jump
+    bindTap(this.ui.touchKick, 'jump');
     bindTap(this.ui.touchSpecial, 'special');
-    bindTap(this.ui.touchJump, 'jump');
-
-    if (this.ui.touchBlock) {
-      const btn = this.ui.touchBlock;
-      const start = (e) => {
-        e.preventDefault();
-        this.touchBlockHeld = true;
-        btn.classList.add('held');
-      };
-      const end = (e) => {
-        if (e) e.preventDefault();
-        this.touchBlockHeld = false;
-        btn.classList.remove('held');
-      };
-      btn.addEventListener('touchstart', start, { passive: false });
-      btn.addEventListener('touchend', end, { passive: false });
-      btn.addEventListener('touchcancel', end);
-      btn.addEventListener('mousedown', start);
-      window.addEventListener('mouseup', () => {
-        if (this.touchBlockHeld) end();
-      });
-    }
   }
 
   clearEdges() {
     this._edges = { punch: false, kick: false, special: false, jump: false, dash: 0 };
     this._pauseEdge = false;
+    this.touchFireHeld = false;
+    this.touchBlockHeld = false;
+    this.touchProneHeld = false;
   }
 
   consumePauseEdge() {
@@ -206,21 +209,32 @@ export class FightInputController {
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) mx += 1;
     mx = Math.max(-1, Math.min(1, mx));
 
+    const aimUp =
+      this.keys.has('KeyW') ||
+      this.keys.has('ArrowUp') ||
+      this.joyY > 0.42;
+
     const crouch =
+      this.touchProneHeld ||
       this.keys.has('KeyS') ||
       this.keys.has('ArrowDown') ||
       this.joyY < -0.45;
 
-    const blocking =
+    const aimLock =
       this.touchBlockHeld ||
       this.keys.has('ShiftLeft') ||
       this.keys.has('ShiftRight') ||
       this.keys.has('KeyF') ||
       this.keys.has('KeyV');
 
+    const fireHeld =
+      this.touchFireHeld ||
+      this.keys.has('KeyJ') ||
+      this.keys.has('KeyZ') ||
+      this.keys.has('Enter');
+
     const edges = {
-      punch: this._edges.punch,
-      kick: this._edges.kick,
+      fireEdge: this._edges.punch,
       special: this._edges.special,
       jump: this._edges.jump,
       dashDir: this._edges.dash,
@@ -229,9 +243,13 @@ export class FightInputController {
 
     return {
       moveX: mx,
+      aimUp,
       crouch,
-      blocking,
+      aimLock,
+      fireHeld,
       ...edges,
     };
   }
 }
+
+export const FightInputController = ContraInputController;

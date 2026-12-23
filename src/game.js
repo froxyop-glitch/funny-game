@@ -1,156 +1,100 @@
-/** Shadow Fight 2.5D Three.js Arena Engine — Fixed 60 Hz Cannon-es Physics, Draco Env Kit, LODs & Spatial Audio. */
+/**
+ * 2D Contra Run-and-Gun Engine — Fixed 60 Hz Physics + Sub-Frame Render Interpolation
+ * Supports:
+ *  1) Side-Scrolling Contra Campaign (Solo or 2P Online Co-op via Room ID) -> Mecha-DATM Boss
+ *  2) 1v1 Contra Gunfight Arena (Solo vs AI or 1v1 Online via Room ID) -> First to 3 Round Wins (2:30 / 240 HP)
+ */
 
-import * as THREE from 'three';
-import * as CANNON from 'cannon-es';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { FightInputController } from './controls.js';
-import { sound, surfaceAtX } from './sound.js';
+import { sound } from './sound.js';
+import {
+  HERO_PALETTES,
+  WEAPON_META,
+  drawContraBackdrop,
+  drawWorldStructures,
+  drawHeroSprite,
+  drawEnemySprite,
+  drawPickupSprite,
+  drawBossSprite,
+  drawBulletsAndEffects,
+} from './sprites.js';
 
 const HEROES = {
-  naruto: {
-    id: 'naruto',
-    name: 'Naruto',
-    file: './assets/char_naruto.glb',
-    mass: 72,
-    moveSpeed: 4.35,
-    dashSpeed: 9.8,
-    punchDmg: 10,
-    uppercutDmg: 16,
-    kickDmg: 14,
-    lowKickDmg: 12,
-    jumpKickDmg: 16,
-    specialDmg: 30,
-    kickRange: 1.72,
-    auraColor: 0x38bdf8,
-    shadowGlow: 0x5c2e00,
-  },
-  itachi: {
-    id: 'itachi',
-    name: 'Itachi',
-    file: './assets/char_itachi.glb',
-    mass: 74,
-    moveSpeed: 4.10,
-    dashSpeed: 9.3,
-    punchDmg: 11,
-    uppercutDmg: 17,
-    kickDmg: 15,
-    lowKickDmg: 13,
-    jumpKickDmg: 17,
-    specialDmg: 32,
-    kickRange: 1.84,
-    auraColor: 0xe11d48,
-    shadowGlow: 0x450516,
-  },
-  zyrethia: {
-    id: 'zyrethia',
-    name: 'Zyrethia',
-    file: './assets/char_zyrethia.glb',
-    mass: 68,
-    moveSpeed: 4.28,
-    dashSpeed: 9.65,
-    punchDmg: 11,
-    uppercutDmg: 17,
-    kickDmg: 14,
-    lowKickDmg: 13,
-    jumpKickDmg: 16,
-    specialDmg: 31,
-    kickRange: 1.78,
-    auraColor: 0xa855f7,
-    shadowGlow: 0x3b0764,
-  },
-  doom: {
-    id: 'doom',
-    name: 'Dr. Doom',
-    file: './assets/char_doom.glb',
-    mass: 94,
-    moveSpeed: 3.92,
-    dashSpeed: 8.9,
-    punchDmg: 12,
-    uppercutDmg: 18,
-    kickDmg: 16,
-    lowKickDmg: 14,
-    jumpKickDmg: 18,
-    specialDmg: 34,
-    kickRange: 1.86,
-    auraColor: 0x22c55e,
-    shadowGlow: 0x052e16,
-  },
+  naruto: { id: 'naruto', name: 'Naruto', speed: 245, jumpVel: -595, hpBonus: 0, rateMult: 1.04, extraLives: 0, color: '#38bdf8' },
+  itachi: { id: 'itachi', name: 'Itachi', speed: 235, jumpVel: -585, hpBonus: 0, rateMult: 1.08, extraLives: 0, color: '#e11d48' },
+  zyrethia: { id: 'zyrethia', name: 'Zyrethia', speed: 252, jumpVel: -600, hpBonus: 0, rateMult: 1.16, extraLives: 0, color: '#a855f7' },
+  doom: { id: 'doom', name: 'Dr. Doom', speed: 218, jumpVel: -565, hpBonus: 25, rateMult: 0.96, extraLives: 1, color: '#22c55e' },
 };
 
-const MOVES = {
-  punch: { total: 0.37, hitStart: 0.09, hitEnd: 0.22, range: 1.52, chip: 2, superGain: 13, hitStun: 0.24, knock: 2.0, lunge: 1.35, highOnly: true, hitY: 1.38, clip: 'Punch' },
-  uppercut: { total: 0.50, hitStart: 0.13, hitEnd: 0.30, range: 1.48, chip: 3, superGain: 16, hitStun: 0.42, knock: 2.6, popY: 5.8, lunge: 1.65, highOnly: false, hitY: 1.32, clip: 'Uppercut' },
-  kick: { total: 0.52, hitStart: 0.14, hitEnd: 0.32, range: 1.78, chip: 3, superGain: 16, hitStun: 0.30, knock: 3.2, lunge: 1.45, highOnly: false, hitY: 1.15, clip: 'Kick' },
-  lowkick: { total: 0.48, hitStart: 0.12, hitEnd: 0.28, range: 1.74, chip: 2, superGain: 14, hitStun: 0.28, knock: 2.4, lunge: 1.25, lowOnly: true, hitY: 0.38, clip: 'LowKick' },
-  jumpkick: { total: 0.50, hitStart: 0.07, hitEnd: 0.40, range: 1.82, chip: 4, superGain: 17, hitStun: 0.36, knock: 3.6, popY: 2.1, lunge: 2.9, highOnly: false, hitY: 1.05, clip: 'JumpKick' },
-  special: { total: 0.76, hitStart: 0.19, hitEnd: 0.48, range: 2.40, chip: 11, superCost: 50, hitStun: 0.54, knock: 5.8, popY: 4.1, lunge: 7.4, highOnly: false, hitY: 1.22, clip: 'Special' },
+const WEAPONS = {
+  N: { dmg: 22, speed: 690, cooldown: 0.16, spread: 0, count: 1, pierce: false, color: '#fde047' },
+  S: { dmg: 18, speed: 640, cooldown: 0.23, spread: 0.145, count: 5, pierce: false, color: '#fb7185' },
+  L: { dmg: 38, speed: 980, cooldown: 0.26, spread: 0, count: 1, pierce: true, color: '#38bdf8' },
+  M: { dmg: 25, speed: 780, cooldown: 0.095, spread: 0.03, count: 1, pierce: false, color: '#fb923c' },
+  F: { dmg: 32, speed: 520, cooldown: 0.24, spread: 0, count: 1, pierce: false, spiral: true, color: '#f97316' },
 };
 
-const ARENA = {
-  minX: -5.65,
-  maxX: 5.65,
-  laneZ: 0.85,
-  p1SpawnX: -2.15,
-  p2SpawnX: 2.15,
-};
-
-const SURFACE_PHYSICS = {
-  concrete: { accel: 40, decel: 26, traction: 1.00 },
-  wood: { accel: 36, decel: 23, traction: 0.96 },
-  grass: { accel: 34, decel: 28, traction: 0.92 },
-  gravel: { accel: 29, decel: 32, traction: 0.85 },
-};
+const VIRTUAL_H = 540;
+const GROUND_Y = 472;
+const GRAVITY = 1520;
+const FIXED_DT = 1 / 60;
 
 const ROUND_SECONDS = 150;
 const ROUNDS_TO_WIN = 3;
 const BASE_MAX_HP = 240;
 
-const FIXED_DT = 1 / 60;
-const PHYS_GROUP_GROUND = 1;
-const PHYS_GROUP_FIGHTER = 2;
-const PHYS_GROUP_PROP = 4;
+const CAPSULE_ROTATION = ['S', 'L', 'M', 'F', 'R', 'B'];
 
-export class ShadowDuelGame {
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function surfaceAtWorldX(x) {
+  const m = Math.abs(x % 900);
+  if (m < 360) return 'concrete';
+  if (m < 540) return 'wood';
+  if (m < 760) return 'grass';
+  return 'gravel';
+}
+
+export class ContraGame {
   constructor(canvas, ui, net) {
     this.canvas = canvas;
+    this.ctx = canvas.getContext('2d', { alpha: false });
     this.ui = ui;
     this.net = net;
     this.input = new FightInputController(ui);
 
     this.gameState = 'loading'; // loading | menu | fighting | paused | ended
-    this.mode = 'solo'; // solo | wifi
-    this.aiDifficulty = 'medium'; // easy | medium | hard
-    this.shadowStyle = '3d'; // '3d' | 'shadow'
+    this.gameMode = 'campaign'; // 'campaign' | 'duel'
+    this.mode = 'solo'; // 'solo' | 'wifi'
+    this.aiDifficulty = 'medium';
+    this.shadowStyle = '3d'; // '3d' (2D Arcade HD) | 'shadow' (Retro 8-Bit CRT)
     this.mySlot = 1;
+
     this.isLowEndDevice = this._detectLowPowerDevice();
-    this.qualityMode = 'auto'; // 'auto' | 'high' | 'eco'
-    this.highQuality = !this.isLowEndDevice;
-    this.adaptiveDprCap = this.isLowEndDevice ? 1.05 : 1.5;
-    this.adaptiveShadows = true;
-    this._perfWatchTimer = 0;
-
-    this.dracoLoader = new DRACOLoader();
-    this.dracoLoader.setDecoderPath('./vendor/draco/gltf/');
-    this.loader = new GLTFLoader();
-    this.loader.setDRACOLoader(this.dracoLoader);
-
-    this.glbBuffers = {};
-    this.modelCache = { 1: {}, 2: {} };
+    this.qualityMode = 'auto';
+    this.adaptiveDprCap = this.isLowEndDevice ? 1.15 : 1.75;
+    this.dpr = 1;
+    this.vw = 960;
+    this.vh = VIRTUAL_H;
 
     this.fighters = [null, null];
-    this.particles = [];
-    this.particleMesh = null;
-    this._particleDummy = new THREE.Object3D();
-    this._particleCol = new THREE.Color();
-    this.rings = [];
-    this.contactShadows = [];
-    this.lods = [];
-    this.windFoliage = [];
-    this.distantTerrainGroup = null;
-    this.dynProps = [];
-    this.loadedEnvAssets = [];
-    this.stageProps = { coneL: null, coneR: null, angleL: 0, velL: 0, angleR: 0, velR: 0 };
+    this.enemies = [];
+    this.pickups = [];
+    this.bullets = Array.from({ length: 180 }, () => ({ active: false }));
+    this.particles = Array.from({ length: 160 }, () => ({ active: false }));
+    this.explosions = Array.from({ length: 40 }, () => ({ active: false }));
+    this.structures = { landmarks: [], platforms: [], props: [] };
+    this.boss = null;
+
+    this.camX = 0;
+    this.targetCamX = 0;
+    this.worldWidth = 6250;
+    this.bossLocked = false;
+    this.score = 0;
+    this.capsuleIdx = 0;
+    this.nextEntityId = 1;
 
     this.round = 1;
     this.p1Wins = 0;
@@ -158,226 +102,29 @@ export class ShadowDuelGame {
     this.roundTimer = ROUND_SECONDS;
     this.roundPhase = 'intro';
     this.phaseTimer = 0;
-    this.hitstop = 0;
-    this.koSlowTimer = 0;
     this.shakeAmt = 0;
     this.bannerTimer = 0;
     this.toastTimer = 0;
-    this.attackSeq = 0;
+    this.hitSeq = 0;
     this.seenHitSeqs = new Set();
 
-    this._netSendAcc = 0;
-    this._timerBroadcastSec = ROUND_SECONDS;
-    this._aiDecisionTimer = 0;
-    this._aiIntent = { moveX: 0, crouch: false, blocking: false };
-
-    // Critically-damped spring camera state & pre-allocated scratch targets
-    this.camPos = new THREE.Vector3(0, 1.85, 7.6);
-    this.camLook = new THREE.Vector3(0, 1.35, -0.5);
-    this.camVel = new THREE.Vector3();
-    this.lookVel = new THREE.Vector3();
-    this._camTargetPos = new THREE.Vector3();
-    this._camTargetLook = new THREE.Vector3();
-    this._hudCache = {};
-
-    // Fixed-timestep physics accumulator & performance telemetry
     this.physAccumulator = 0;
     this.physicsStepsTotal = 0;
     this._fpsSamples = [];
     this.avgFps = 60;
     this._simTime = 0;
+    this._hudCache = {};
+    this._netSendAcc = 0;
+    this._coopSyncAcc = 0;
+    this._duelDroneTimer = 5.5;
+    this._aiDecisionTimer = 0;
+    this._aiIntent = { moveX: 0, jump: false, prone: false, shoot: true, aimX: -1, aimY: 0 };
 
-    this._initPhysicsWorld();
-    this._initRendererAndScene();
-    this._bindResize();
-    this._bindNetworkEvents();
-    this._clock = new THREE.Clock();
-  }
-
-  // -------------------------------------------------------------------------
-  // Layer 2: Fixed 60 Hz Cannon-es Physics World & Surface ContactMaterials
-  // -------------------------------------------------------------------------
-  _initPhysicsWorld() {
-    this.world = new CANNON.World({
-      gravity: new CANNON.Vec3(0, -19.2, 0),
-    });
-    this.world.broadphase = new CANNON.SAPBroadphase(this.world);
-    this.world.allowSleep = true;
-    this.world.solver.iterations = 10;
-
-    this.physMats = {
-      fighter: new CANNON.Material('fighter'),
-      prop: new CANNON.Material('prop'),
-      concrete: new CANNON.Material('concrete'),
-      wood: new CANNON.Material('wood'),
-      grass: new CANNON.Material('grass'),
-      gravel: new CANNON.Material('gravel'),
-      wall: new CANNON.Material('wall'),
-    };
-
-    const addContact = (a, b, friction, restitution) => {
-      this.world.addContactMaterial(new CANNON.ContactMaterial(a, b, {
-        friction,
-        restitution,
-        contactEquationStiffness: 1e7,
-        contactEquationRelaxation: 3.5,
-      }));
-    };
-
-    addContact(this.physMats.fighter, this.physMats.concrete, 0.36, 0.04);
-    addContact(this.physMats.fighter, this.physMats.wood, 0.30, 0.07);
-    addContact(this.physMats.fighter, this.physMats.grass, 0.48, 0.02);
-    addContact(this.physMats.fighter, this.physMats.gravel, 0.56, 0.01);
-    addContact(this.physMats.fighter, this.physMats.wall, 0.08, 0.25);
-    addContact(this.physMats.fighter, this.physMats.prop, 0.26, 0.52);
-
-    addContact(this.physMats.prop, this.physMats.concrete, 0.48, 0.34);
-    addContact(this.physMats.prop, this.physMats.wood, 0.44, 0.36);
-    addContact(this.physMats.prop, this.physMats.grass, 0.70, 0.16);
-    addContact(this.physMats.prop, this.physMats.gravel, 0.78, 0.12);
-    addContact(this.physMats.prop, this.physMats.wall, 0.32, 0.45);
-    addContact(this.physMats.prop, this.physMats.prop, 0.45, 0.40);
-
-    // Surface-specific static ground colliders matching Blender stage slabs (Top surface at y = 0)
-    const addGroundZone = (xCenter, halfW, mat) => {
-      const b = new CANNON.Body({
-        mass: 0,
-        material: mat,
-        collisionFilterGroup: PHYS_GROUP_GROUND,
-        collisionFilterMask: PHYS_GROUP_FIGHTER | PHYS_GROUP_PROP,
-      });
-      b.addShape(new CANNON.Box(new CANNON.Vec3(halfW, 0.5, 6.0)));
-      b.position.set(xCenter, -0.5, 0.0);
-      this.world.addBody(b);
-    };
-
-    // |x| <= 3.6 -> concrete; 3.6..4.7 -> wood; 4.7..5.45 -> grass; |x| > 5.45 -> gravel
-    addGroundZone(0.0, 3.6, this.physMats.concrete);
-    addGroundZone(-4.15, 0.55, this.physMats.wood);
-    addGroundZone(4.15, 0.55, this.physMats.wood);
-    addGroundZone(-5.075, 0.375, this.physMats.grass);
-    addGroundZone(5.075, 0.375, this.physMats.grass);
-    addGroundZone(-8.75, 3.3, this.physMats.gravel);
-    addGroundZone(8.75, 3.3, this.physMats.gravel);
-
-    // Invisible boundary walls & rear gate barrier so rigid-body props bounce cleanly
-    for (const [x, rotY] of [[-6.9, 0], [6.9, 0]]) {
-      const w = new CANNON.Body({
-        mass: 0,
-        material: this.physMats.wall,
-        collisionFilterGroup: PHYS_GROUP_GROUND,
-        collisionFilterMask: PHYS_GROUP_FIGHTER | PHYS_GROUP_PROP,
-      });
-      w.addShape(new CANNON.Box(new CANNON.Vec3(0.4, 3.5, 6.0)));
-      w.position.set(x, 3.0, 0.0);
-      w.quaternion.setFromEuler(0, rotY, 0);
-      this.world.addBody(w);
-    }
-
-    const rearWall = new CANNON.Body({
-      mass: 0,
-      material: this.physMats.wall,
-      collisionFilterGroup: PHYS_GROUP_GROUND,
-      collisionFilterMask: PHYS_GROUP_PROP,
-    });
-    rearWall.addShape(new CANNON.Box(new CANNON.Vec3(11.0, 2.0, 0.4)));
-    rearWall.position.set(0, 1.5, -1.75);
-    this.world.addBody(rearWall);
-  }
-
-  _createFighterBody(slot, charId) {
-    const cfg = HEROES[charId] || HEROES.naruto;
-    const x = slot === 1 ? ARENA.p1SpawnX : ARENA.p2SpawnX;
-    const body = new CANNON.Body({
-      mass: cfg.mass || 75,
-      material: this.physMats.fighter,
-      linearDamping: 0.04,
-      fixedRotation: true,
-      allowSleep: false,
-      collisionFilterGroup: PHYS_GROUP_FIGHTER,
-      collisionFilterMask: PHYS_GROUP_GROUND | PHYS_GROUP_PROP,
-    });
-    // Lock Z movement to 2.5D combat lane while keeping full X/Y real physics integration
-    body.linearFactor.set(1, 1, 0);
-    body.angularFactor.set(0, 0, 0);
-
-    // Compound capsule collider: foot sphere + torso cylinder + head sphere (bottom touches y = 0)
-    body.addShape(new CANNON.Sphere(0.28), new CANNON.Vec3(0, 0.28, 0));
-    body.addShape(new CANNON.Cylinder(0.28, 0.28, 0.86, 8), new CANNON.Vec3(0, 0.86, 0));
-    body.addShape(new CANNON.Sphere(0.23), new CANNON.Vec3(0, 1.46, 0));
-    body.position.set(x, 0, ARENA.laneZ);
-    this.world.addBody(body);
-    return body;
-  }
-
-  _registerDynamicProp(mesh, kind, mass, halfExtents) {
-    // Reparent prop into scene root so Cannon physics drives world transform directly
-    mesh.updateWorldMatrix(true, false);
-    const wPos = new THREE.Vector3();
-    const wQuat = new THREE.Quaternion();
-    const wScale = new THREE.Vector3();
-    mesh.matrixWorld.decompose(wPos, wQuat, wScale);
-    this.scene.attach(mesh);
-    mesh.position.copy(wPos);
-    mesh.quaternion.copy(wQuat);
-
-    const body = new CANNON.Body({
-      mass,
-      material: this.physMats.prop,
-      linearDamping: 0.14,
-      angularDamping: 0.26,
-      sleepSpeedLimit: 0.15,
-      sleepTimeLimit: 0.6,
-      collisionFilterGroup: PHYS_GROUP_PROP,
-      collisionFilterMask: PHYS_GROUP_GROUND | PHYS_GROUP_FIGHTER | PHYS_GROUP_PROP,
-    });
-
-    if (kind === 'cone') {
-      // Cone mesh origin sits at y = 0 base -> offset center of mass up by 0.22m
-      body.addShape(new CANNON.Box(new CANNON.Vec3(0.21, 0.03, 0.21)), new CANNON.Vec3(0, 0.03, 0));
-      body.addShape(new CANNON.Cylinder(0.05, 0.17, 0.56, 8), new CANNON.Vec3(0, 0.34, 0));
-    } else {
-      body.addShape(new CANNON.Box(new CANNON.Vec3(halfExtents.x, halfExtents.y, halfExtents.z)));
-    }
-
-    body.position.set(wPos.x, wPos.y, wPos.z);
-    body.quaternion.set(wQuat.x, wQuat.y, wQuat.z, wQuat.w);
-
-    body.addEventListener('collide', (evt) => {
-      const impact = Math.abs(evt.contact?.getImpactVelocityAlongNormal?.() || 0);
-      if (impact > 1.75) {
-        sound.playPropHit(impact, { x: body.position.x, y: body.position.y, z: body.position.z }, kind);
-      }
-    });
-
-    this.world.addBody(body);
-    this.dynProps.push({
-      mesh,
-      body,
-      kind,
-      spawnPos: wPos.clone(),
-      spawnQuat: wQuat.clone(),
-      prevPos: wPos.clone(),
-      currPos: wPos.clone(),
-      prevQuat: wQuat.clone(),
-      currQuat: wQuat.clone(),
-    });
-  }
-
-  _resetDynamicProps() {
-    for (const p of this.dynProps) {
-      p.body.position.set(p.spawnPos.x, p.spawnPos.y, p.spawnPos.z);
-      p.body.quaternion.set(p.spawnQuat.x, p.spawnQuat.y, p.spawnQuat.z, p.spawnQuat.w);
-      p.body.velocity.set(0, 0, 0);
-      p.body.angularVelocity.set(0, 0, 0);
-      p.body.wakeUp();
-      p.prevPos.copy(p.spawnPos);
-      p.currPos.copy(p.spawnPos);
-      p.prevQuat.copy(p.spawnQuat);
-      p.currQuat.copy(p.spawnQuat);
-      p.mesh.position.copy(p.spawnPos);
-      p.mesh.quaternion.copy(p.spawnQuat);
-    }
+    // Build initial Campaign preview background for lobby
+    this._buildCampaignWorld();
+    this._refreshViewportSize();
+    this._bindEvents();
+    this._lastTs = performance.now();
   }
 
   _detectLowPowerDevice() {
@@ -389,159 +136,6 @@ export class ShadowDuelGame {
     return Boolean(uaMob || coarse || cores <= 4 || mem <= 4);
   }
 
-  // -------------------------------------------------------------------------
-  // Layer 1: Renderer, Atmospheric Sky, Procedural HDR IBL, Env Kit & LODs
-  // -------------------------------------------------------------------------
-  _buildProceduralHdrEnvironment() {
-    // Build a 64x32 equirectangular HDR FloatType sky + solar lobe + ground bounce map for realistic IBL
-    const w = 64;
-    const h = 32;
-    const data = new Float32Array(w * h * 4);
-    const sunDir = new THREE.Vector3(-0.46, 0.72, 0.52).normalize();
-    const dir = new THREE.Vector3();
-
-    for (let y = 0; y < h; y++) {
-      const v = y / (h - 1);
-      const theta = (1 - v) * Math.PI; // 0 = zenith, pi = nadir
-      const sinT = Math.sin(theta);
-      const cosT = Math.cos(theta);
-      for (let x = 0; x < w; x++) {
-        const phi = (x / w) * Math.PI * 2;
-        dir.set(sinT * Math.cos(phi), cosT, sinT * Math.sin(phi));
-
-        let r; let g; let b;
-        if (dir.y >= 0) {
-          const t = Math.pow(dir.y, 0.58);
-          r = THREE.MathUtils.lerp(0.95, 0.24, t);
-          g = THREE.MathUtils.lerp(0.98, 0.54, t);
-          b = THREE.MathUtils.lerp(1.05, 0.94, t);
-          const sunDot = Math.max(0, dir.dot(sunDir));
-          const mie = Math.pow(sunDot, 18) * 1.4 + Math.pow(sunDot, 120) * 6.5;
-          r += mie * 1.15;
-          g += mie * 0.98;
-          b += mie * 0.76;
-        } else {
-          const gFade = Math.min(1, -dir.y * 2.5);
-          r = THREE.MathUtils.lerp(0.45, 0.19, gFade);
-          g = THREE.MathUtils.lerp(0.44, 0.17, gFade);
-          b = THREE.MathUtils.lerp(0.46, 0.16, gFade);
-        }
-
-        const idx = (y * w + x) * 4;
-        data[idx] = r;
-        data[idx + 1] = g;
-        data[idx + 2] = b;
-        data[idx + 3] = 1.0;
-      }
-    }
-
-    const eqTex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType);
-    eqTex.mapping = THREE.EquirectangularReflectionMapping;
-    eqTex.magFilter = THREE.LinearFilter;
-    eqTex.minFilter = THREE.LinearFilter;
-    eqTex.needsUpdate = true;
-
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    pmrem.compileEquirectangularShader();
-    const envRT = pmrem.fromEquirectangular(eqTex);
-    this.scene.environment = envRT.texture;
-    eqTex.dispose();
-    pmrem.dispose();
-  }
-
-  _initRendererAndScene() {
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !this.isLowEndDevice, powerPreference: 'high-performance' });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this._applyQuality();
-
-    this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x9bc8e4);
-    this.scene.fog = new THREE.FogExp2(0xcde2f0, 0.0085);
-
-    const { width, height } = this._getViewportSize();
-    this.camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 320);
-
-    // Physical Rayleigh + Mie atmospheric sky shader
-    const sunDir = new THREE.Vector3(-0.46, 0.72, 0.52).normalize();
-    const skyGeo = new THREE.SphereGeometry(220, 32, 20);
-    this.skyMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      uniforms: {
-        topColor: { value: new THREE.Color(0x2563a8) },
-        horizonColor: { value: new THREE.Color(0xdcf0fc) },
-        sunColor: { value: new THREE.Color(0xfff1d0) },
-        sunDir: { value: sunDir.clone() },
-      },
-      vertexShader: `
-        varying vec3 vWorldDir;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldDir = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: `
-        uniform vec3 topColor;
-        uniform vec3 horizonColor;
-        uniform vec3 sunColor;
-        uniform vec3 sunDir;
-        varying vec3 vWorldDir;
-        void main() {
-          vec3 d = normalize(vWorldDir);
-          float h = clamp(d.y * 1.45, 0.0, 1.0);
-          vec3 sky = mix(horizonColor, topColor, pow(h, 0.62));
-          float mu = max(0.0, dot(d, normalize(sunDir)));
-          float halo = pow(mu, 10.0) * 0.24 + pow(mu, 140.0) * 0.85;
-          gl_FragColor = vec4(sky + sunColor * halo, 1.0);
-        }
-      `,
-    });
-    const skyMesh = new THREE.Mesh(skyGeo, this.skyMat);
-    skyMesh.frustumCulled = false;
-    this.scene.add(skyMesh);
-
-    this.hemiLight = new THREE.HemisphereLight(0xe5f4ff, 0x5c4f44, 0.88);
-    this.scene.add(this.hemiLight);
-
-    this.sunLight = new THREE.DirectionalLight(0xfff4e0, 2.35);
-    this.sunLight.position.set(-9, 15, 10);
-    this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
-    this.sunLight.shadow.camera.near = 1;
-    this.sunLight.shadow.camera.far = 42;
-    const d = 9.5;
-    this.sunLight.shadow.camera.left = -d;
-    this.sunLight.shadow.camera.right = d;
-    this.sunLight.shadow.camera.top = d;
-    this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
-    this.scene.add(this.sunLight);
-    this.sunLight.target.position.set(0, 1.0, 0);
-    this.scene.add(this.sunLight.target);
-
-    this.rimLight = new THREE.DirectionalLight(0xc2e2ff, 0.55);
-    this.rimLight.position.set(4, 6, -12);
-    this.scene.add(this.rimLight);
-
-    this._buildProceduralHdrEnvironment();
-    this._initParticlePool();
-  }
-
-  _initParticlePool() {
-    const geo = new THREE.SphereGeometry(0.055, 6, 5);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
-    this.particleMesh = new THREE.InstancedMesh(geo, mat, 96);
-    this.particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.particleMesh.frustumCulled = false;
-    this.particleMesh.count = 0;
-    this.scene.add(this.particleMesh);
-  }
-
   _getViewportSize() {
     const stage = typeof document !== 'undefined' ? document.getElementById('app-stage') : null;
     if (stage?.classList.contains('landscape-rotated')) {
@@ -550,30 +144,25 @@ export class ShadowDuelGame {
     return { width: Math.max(1, window.innerWidth), height: Math.max(1, window.innerHeight) };
   }
 
-  refreshViewport() {
+  _refreshViewportSize() {
     const { width, height } = this._getViewportSize();
-    if (this.camera) {
-      this.camera.aspect = width / height;
-      this.camera.updateProjectionMatrix();
-    }
-    this._applyQuality();
+    const maxDpr = this.qualityMode === 'high' ? 2.0 : this.qualityMode === 'eco' ? 1.0 : this.adaptiveDprCap;
+    this.dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+
+    const aspect = width / Math.max(1, height);
+    this.vh = VIRTUAL_H;
+    this.vw = clamp(Math.round(VIRTUAL_H * aspect), 760, 1280);
+
+    this.canvas.width = Math.max(1, Math.round(width * this.dpr));
+    this.canvas.height = Math.max(1, Math.round(height * this.dpr));
+    this._applyQualityButtonText();
   }
 
-  _applyQuality() {
-    const { width, height } = this._getViewportSize();
-    let maxPr = this.adaptiveDprCap;
-    let shadowsOn = this.adaptiveShadows;
-    if (this.qualityMode === 'high') {
-      maxPr = 1.75;
-      shadowsOn = true;
-    } else if (this.qualityMode === 'eco') {
-      maxPr = 0.95;
-      shadowsOn = false;
-    }
-    this.highQuality = this.qualityMode !== 'eco';
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPr));
-    this.renderer.setSize(width, height, false);
-    this.renderer.shadowMap.enabled = shadowsOn;
+  refreshViewport() {
+    this._refreshViewportSize();
+  }
+
+  _applyQualityButtonText() {
     if (this.ui.btnQuality) {
       const label = this.qualityMode === 'auto' ? 'Auto Smooth' : this.qualityMode === 'high' ? 'High' : 'Mobile Eco';
       this.ui.btnQuality.textContent = `Graphics: ${label}`;
@@ -584,50 +173,12 @@ export class ShadowDuelGame {
     if (this.qualityMode === 'auto') this.qualityMode = 'high';
     else if (this.qualityMode === 'high') this.qualityMode = 'eco';
     else this.qualityMode = 'auto';
-    if (this.qualityMode === 'auto') {
-      this.adaptiveDprCap = this.isLowEndDevice ? 1.05 : 1.5;
-      this.adaptiveShadows = true;
-    }
-    this._applyQuality();
+    this._refreshViewportSize();
   }
 
   setShadowStyle(style) {
     this.shadowStyle = style === 'shadow' ? 'shadow' : '3d';
-    const isShadow = this.shadowStyle === 'shadow';
-
-    if (isShadow) {
-      this.skyMat.uniforms.topColor.value.setHex(0x160a24);
-      this.skyMat.uniforms.horizonColor.value.setHex(0xf97316);
-      this.skyMat.uniforms.sunColor.value.setHex(0xff9e44);
-      this.scene.fog.color.setHex(0x2a1428);
-      this.scene.fog.density = 0.011;
-      this.sunLight.intensity = 1.15;
-      this.hemiLight.intensity = 0.45;
-      this.rimLight.color.setHex(0xfb923c);
-      this.rimLight.intensity = 1.85;
-    } else {
-      this.skyMat.uniforms.topColor.value.setHex(0x2563a8);
-      this.skyMat.uniforms.horizonColor.value.setHex(0xdcf0fc);
-      this.skyMat.uniforms.sunColor.value.setHex(0xfff1d0);
-      this.scene.fog.color.setHex(0xcde2f0);
-      this.scene.fog.density = 0.0085;
-      this.sunLight.intensity = 2.35;
-      this.hemiLight.intensity = 0.88;
-      this.rimLight.color.setHex(0xc2e2ff);
-      this.rimLight.intensity = 0.55;
-    }
-
-    sound.setAmbienceActive(this.gameState !== 'loading', isShadow);
-
-    for (const sl of [1, 2]) {
-      for (const entry of Object.values(this.modelCache[sl])) {
-        entry.root.traverse((obj) => {
-          if (obj.isMesh && obj.userData.origMat) {
-            obj.material = isShadow ? obj.userData.shadowMat : obj.userData.origMat;
-          }
-        });
-      }
-    }
+    sound.setAmbienceActive(this.gameState !== 'loading', this.shadowStyle === 'shadow');
   }
 
   toggleShadowStyle() {
@@ -635,148 +186,214 @@ export class ShadowDuelGame {
     return this.shadowStyle;
   }
 
-  _bindResize() {
-    window.addEventListener('resize', () => {
-      this.refreshViewport();
+  _bindEvents() {
+    window.addEventListener('resize', () => this._refreshViewportSize());
+
+    this.net.on('state', (msg) => {
+      if (this.mode !== 'wifi' || this.gameState !== 'fighting') return;
+      const peer = this.fighters[msg.fromSlot - 1];
+      if (!peer) return;
+      peer.remoteTargetX = Number(msg.x ?? peer.x);
+      peer.remoteTargetY = Number(msg.y ?? peer.y);
+      peer.vx = Number(msg.vx ?? 0);
+      peer.vy = Number(msg.vy ?? 0);
+      peer.facing = msg.facing >= 0 ? 1 : -1;
+      peer.aimX = Number(msg.aimX ?? peer.facing);
+      peer.aimY = Number(msg.aimY ?? 0);
+      peer.prone = Boolean(msg.prone);
+      peer.spinJump = Boolean(msg.spinJump);
+      peer.onGround = Boolean(msg.onGround);
+      peer.weapon = msg.weapon || peer.weapon;
+      peer.rapidFire = Boolean(msg.rapidFire);
+      peer.shielded = Boolean(msg.shielded);
+      peer.alive = msg.alive !== false;
+      peer.lives = Number(msg.lives ?? peer.lives);
+      peer.hp = Number(msg.hp ?? peer.hp);
+      peer.superMeter = Number(msg.superMeter ?? peer.superMeter);
+    });
+
+    this.net.on('shoot_event', (msg) => {
+      if (this.mode !== 'wifi' || this.gameState !== 'fighting') return;
+      const f = this.fighters[(msg.fromSlot || 2) - 1];
+      if (!f) return;
+      this._spawnWeaponVolley(f, msg.weapon || f.weapon, msg.aimX, msg.aimY, msg.x, msg.y, true);
+    });
+
+    this.net.on('special_event', (msg) => {
+      if (this.mode !== 'wifi' || this.gameState !== 'fighting') return;
+      const f = this.fighters[(msg.fromSlot || 2) - 1];
+      if (f) this._triggerOverdrive(f, true);
+    });
+
+    this.net.on('hit_attempt', (msg) => {
+      if (this.mode !== 'wifi' || this.gameState !== 'fighting' || this.gameMode !== 'duel') return;
+      const me = this.fighters[this.mySlot - 1];
+      const att = this.fighters[(msg.fromSlot || 1) - 1];
+      if (!me || !att || this.roundPhase !== 'fight' || !me.alive) return;
+      if (me.invuln > 0 || me.shielded) return;
+      if (this.seenHitSeqs.has(msg.seq)) return;
+      this.seenHitSeqs.add(msg.seq);
+
+      const dmg = clamp(Number(msg.dmg || 20), 6, 95);
+      me.hp = Math.max(0, me.hp - dmg);
+      me.invuln = 0.25;
+      me.superMeter = Math.min(100, me.superMeter + 12);
+      this.shakeAmt = Math.min(14, this.shakeAmt + 6);
+      this._spawnExplosion(me.x, me.y - 24, 24, true);
+      sound.playPunchHit(me.charId, 0, `p${me.slot}`);
+
+      this.net.send({
+        type: 'damage_ack',
+        seq: msg.seq,
+        victimHp: me.hp,
+        victimSuper: me.superMeter,
+      });
+
+      if (this.mySlot === 1 && me.hp <= 0) {
+        this._resolveDuelRound(att.slot, 'ELIMINATED!');
+      }
+    });
+
+    this.net.on('damage_ack', (msg) => {
+      if (this.mode !== 'wifi' || this.gameState !== 'fighting' || this.gameMode !== 'duel') return;
+      const otherSlot = this.mySlot === 1 ? 2 : 1;
+      const peer = this.fighters[otherSlot - 1];
+      if (!peer) return;
+      peer.hp = Math.max(0, Number(msg.victimHp ?? peer.hp));
+      peer.superMeter = Number(msg.victimSuper ?? peer.superMeter);
+      if (this.mySlot === 1 && peer.hp <= 0 && this.roundPhase === 'fight') {
+        this._resolveDuelRound(this.mySlot, 'ELIMINATED!');
+      }
+    });
+
+    this.net.on('enemy_hit', (msg) => {
+      if (this.mySlot !== 1) return;
+      this._damageCampaignTarget(msg.targetKind, msg.targetId, Number(msg.dmg || 22), Number(msg.podIdx ?? -1), msg.x, msg.y, 2);
+    });
+
+    this.net.on('pickup_spawn', (msg) => {
+      if (this.mySlot === 1) return;
+      this._spawnPickup(msg.x, msg.y, msg.badge, msg.id);
+    });
+
+    this.net.on('pickup_take', (msg) => {
+      const idx = this.pickups.findIndex((p) => p.id === msg.id);
+      if (idx >= 0) this.pickups.splice(idx, 1);
+    });
+
+    this.net.on('coop_sync', (msg) => {
+      if (this.mySlot === 1 || this.gameMode !== 'campaign' || this.gameState !== 'fighting') return;
+      this.score = Number(msg.score ?? this.score);
+      this.bossLocked = Boolean(msg.bossLocked);
+      if (Array.isArray(msg.bridges)) {
+        let bi = 0;
+        for (const p of this.structures.platforms) {
+          if (p.kind !== 'bridge') continue;
+          if (msg.bridges[bi] && !p.destroyed) {
+            p.destroyed = true;
+            this._spawnExplosion(p.x + p.w * 0.5, p.y + 8, 36);
+          }
+          bi++;
+        }
+      }
+      if (msg.boss && this.boss) {
+        this.boss.hp = msg.boss.hp;
+        this.boss.alive = msg.boss.alive;
+        this.boss.shieldOpen = msg.boss.shieldOpen;
+        if (Array.isArray(msg.boss.pods)) {
+          msg.boss.pods.forEach((ph, i) => {
+            if (this.boss.pods[i]) this.boss.pods[i].hp = ph;
+          });
+        }
+      }
+      if (Array.isArray(msg.enemies)) {
+        const remoteMap = new Map(msg.enemies.map((e) => [e.id, e]));
+        // Remove destroyed
+        this.enemies = this.enemies.filter((e) => remoteMap.has(e.id));
+        const localMap = new Map(this.enemies.map((e) => [e.id, e]));
+        for (const re of msg.enemies) {
+          let le = localMap.get(re.id);
+          if (!le) {
+            le = {
+              id: re.id,
+              kind: re.kind,
+              x: re.x,
+              y: re.y,
+              renderX: re.x,
+              renderY: re.y,
+              vx: re.vx || 0,
+              vy: re.vy || 0,
+              hp: re.hp,
+              facing: re.facing || -1,
+              aimAngle: re.aimAngle || 0,
+              dropBadge: re.dropBadge || null,
+              flashTimer: 0,
+              onGround: true,
+              fireCooldown: 1,
+            };
+            this.enemies.push(le);
+          } else {
+            le.x += (re.x - le.x) * 0.45;
+            le.y += (re.y - le.y) * 0.45;
+            le.hp = re.hp;
+            le.facing = re.facing ?? le.facing;
+            le.aimAngle = re.aimAngle ?? le.aimAngle;
+          }
+        }
+      }
+    });
+
+    this.net.on('round_sync', (msg) => {
+      if (this.mySlot === 1 || this.mode !== 'wifi') return;
+      if (typeof msg.round === 'number') this.round = msg.round;
+      if (typeof msg.p1Wins === 'number') this.p1Wins = msg.p1Wins;
+      if (typeof msg.p2Wins === 'number') this.p2Wins = msg.p2Wins;
+      if (typeof msg.roundTimer === 'number') this.roundTimer = msg.roundTimer;
+      if (msg.phase === 'round_begin') {
+        this._beginDuelRound(this.round);
+      } else if (msg.phase === 'fight') {
+        this.roundPhase = 'fight';
+        this.showBanner('FIGHT!', 0.7);
+        sound.playFightGo();
+      } else if (msg.phase === 'round_over') {
+        this.roundPhase = 'round_over';
+        this.showBanner(msg.banner || 'ELIMINATED!', 1.8);
+      } else if (msg.phase === 'match_over') {
+        this._finishMatch(msg.winnerSlot, msg.summary);
+      }
+    });
+
+    this.net.on('peer_left', () => {
+      if (this.mode === 'wifi' && (this.gameState === 'fighting' || this.gameState === 'paused')) {
+        this.showToast('Teammate / Opponent disconnected.', 2.6);
+        this.backToMenu();
+      }
     });
   }
 
-  _wireEnvironmentKit({ courtyard, foliage, terrain, props }) {
-    // 1. Courtyard hero stage: shadows limited cleanly to gate archway & foreground (static raycast AO handles outer backdrop)
-    const groundKeywords = ['Street_Asphalt', 'Driveway_Checker', 'Courtyard_Floor', 'Zone_WoodDeck', 'Zone_GrassVerge', 'Zone_GravelShoulder', 'Road_Curb'];
-    const nearShadowCasters = ['Gate', 'Canopy', 'Booth', 'Valance'];
-    courtyard.scene.traverse((obj) => {
-      obj.frustumCulled = true;
-      obj.updateMatrix();
-      obj.matrixAutoUpdate = false;
-      if (obj.isMesh) {
-        const isGround = groundKeywords.some((k) => obj.name.includes(k));
-        const isNearProp = nearShadowCasters.some((k) => obj.name.includes(k));
-        obj.castShadow = !isGround && isNearProp;
-        obj.receiveShadow = true;
-      }
-    });
-    this.scene.add(courtyard.scene);
-
-    // 2. Foliage Kit: pair *_LOD0 and *_LOD1 into THREE.LOD (switch at 22m) & register WindFoliage_*
-    const lod0Nodes = [];
-    const lod1Map = new Map();
-    foliage.scene.traverse((obj) => {
-      obj.frustumCulled = true;
-      if (obj.isMesh) {
-        obj.castShadow = false;
-        obj.receiveShadow = true;
-      }
-      if (obj.name.endsWith('_LOD0')) lod0Nodes.push(obj);
-      else if (obj.name.endsWith('_LOD1')) lod1Map.set(obj.name.slice(0, -5), obj);
-      if (obj.name.startsWith('WindFoliage_') && !obj.name.endsWith('_Fronds')) {
-        this.windFoliage.push({
-          node: obj,
-          baseRotX: obj.rotation.x,
-          baseRotZ: obj.rotation.z,
-          phase: (this.windFoliage.length + 1) * 1.17,
-          amp: obj.name.includes('GrassTufts') ? 0.045 : 0.018,
-        });
-      }
-    });
-
-    this.scene.add(foliage.scene);
-
-    for (const lod0 of lod0Nodes) {
-      const baseName = lod0.name.slice(0, -5);
-      const lod1 = lod1Map.get(baseName);
-      if (!lod1) continue;
-      const lod = new THREE.LOD();
-      lod.name = `${baseName}_LODGroup`;
-      lod.position.copy(lod0.position);
-      lod0.position.set(0, 0, 0);
-      lod1.position.set(0, 0, 0);
-      lod.addLevel(lod0, 0);
-      lod.addLevel(lod1, 22);
-      this.scene.add(lod);
-      this.lods.push(lod);
-    }
-
-    // 3. Distant Parallax Foothills & Horizon Terrain
-    this.distantTerrainGroup = terrain.scene;
-    terrain.scene.traverse((obj) => {
-      obj.frustumCulled = true;
-      if (obj.isMesh) {
-        obj.castShadow = false;
-        obj.receiveShadow = true;
-      }
-    });
-    this.scene.add(terrain.scene);
-
-    // 4. Interactive Physics Props (Cones + Wooden Crates) & Static Benches/Lamps
-    const dynamicTargets = [];
-    props.scene.traverse((obj) => {
-      obj.frustumCulled = true;
-      if (obj.isMesh) {
-        obj.castShadow = true;
-        obj.receiveShadow = true;
-      }
-      if (obj.name === 'ArenaCone_L' || obj.name === 'ArenaCone_R') {
-        dynamicTargets.push({ obj, kind: 'cone', mass: 4.5, halfExtents: { x: 0.21, y: 0.30, z: 0.21 } });
-      } else if (obj.name === 'WoodCrate_L' || obj.name === 'WoodCrate_R') {
-        dynamicTargets.push({ obj, kind: 'wood', mass: 16.0, halfExtents: { x: 0.28, y: 0.28, z: 0.28 } });
-      }
-    });
-    this.scene.add(props.scene);
-    for (const item of dynamicTargets) {
-      this._registerDynamicProp(item.obj, item.kind, item.mass, item.halfExtents);
-    }
-  }
-
+  // -------------------------------------------------------------------------
+  // Loading (Fast 2D Assets — Instant Ready for Interactive Video Intro)
+  // -------------------------------------------------------------------------
   async loadAssets() {
     const setProg = (pct, msg) => {
       if (this.ui.loadingBar) this.ui.loadingBar.style.width = `${pct}%`;
       if (this.ui.loadingText) this.ui.loadingText.textContent = msg;
       if (this.ui.btnEnterLobby && pct < 100) {
-        this.ui.btnEnterLobby.textContent = `Loading 3D Arena… ${pct}%`;
+        this.ui.btnEnterLobby.textContent = `Arming Contra Arsenal… ${pct}%`;
       }
     };
 
-    setProg(14, 'Loading Draco-compressed DATM Courtyard, Foliage & Terrain…');
-    const envFiles = [
-      './assets/env/env_courtyard_stage.glb',
-      './assets/env/env_foliage_kit.glb',
-      './assets/env/env_distant_terrain.glb',
-      './assets/env/env_props_kit.glb',
-    ];
-    const [courtyard, foliage, terrain, props] = await Promise.all(
-      envFiles.map((f) => this.loader.loadAsync(f))
-    );
-    this.loadedEnvAssets = [...envFiles];
-    this._wireEnvironmentKit({ courtyard, foliage, terrain, props });
-    this._addArenaFloorMarkers();
-
-    setProg(38, 'Loading Naruto Uzumaki rigged fighter…');
-    this.glbBuffers.naruto = await (await fetch(HEROES.naruto.file)).arrayBuffer();
-    await this._ensureSlotModel(1, 'naruto');
-
-    setProg(58, 'Loading Itachi Uchiha rigged fighter…');
-    this.glbBuffers.itachi = await (await fetch(HEROES.itachi.file)).arrayBuffer();
-    await this._ensureSlotModel(2, 'itachi');
-
-    setProg(76, 'Loading Zyrethia (Onyx Ghostblade) rigged fighter…');
-    this.glbBuffers.zyrethia = await (await fetch(HEROES.zyrethia.file)).arrayBuffer();
-
-    setProg(90, 'Loading Victor Von Doom rigged fighter…');
-    this.glbBuffers.doom = await (await fetch(HEROES.doom.file)).arrayBuffer();
-
+    setProg(35, 'Loading Contra 2D Hero Sprites & DATM Warzone…');
     sound.loadManifest('./assets/sfx_manifest.json');
-    await this.setupMatchFighters('naruto', 'itachi');
+    await new Promise((r) => setTimeout(r, 90));
+
+    setProg(75, 'Initializing 60 Hz Physics & Weapon Pools…');
+    this.setupMatchFighters('naruto', 'itachi', false);
     this.gameState = 'menu';
     sound.setAmbienceActive(true, this.shadowStyle === 'shadow');
-    setProg(100, '3D Fighters & DATM Gate Ready — Enjoy Intro Video or Enter Arena!');
-    this._snapCameraImmediate();
-    try {
-      this.renderer.compile(this.scene, this.camera);
-    } catch {
-      // Ignore pre-compile fallback
-    }
-    this._animate();
+    setProg(100, '2D Contra Arena Ready — Watch Intro or Enter Warzone!');
+
+    this._animate(performance.now());
     if (typeof this.ui.onReady === 'function') {
       this.ui.onReady();
     } else {
@@ -785,231 +402,247 @@ export class ShadowDuelGame {
     }
   }
 
-  _makeContactShadowTexture() {
-    const sz = 128;
-    const cvs = document.createElement('canvas');
-    cvs.width = sz;
-    cvs.height = sz;
-    const ctx = cvs.getContext('2d');
-    const grad = ctx.createRadialGradient(sz / 2, sz / 2, 4, sz / 2, sz / 2, sz / 2);
-    grad.addColorStop(0.0, 'rgba(8, 10, 14, 0.72)');
-    grad.addColorStop(0.45, 'rgba(8, 10, 14, 0.36)');
-    grad.addColorStop(0.82, 'rgba(8, 10, 14, 0.08)');
-    grad.addColorStop(1.0, 'rgba(8, 10, 14, 0.0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, sz, sz);
-    const tex = new THREE.CanvasTexture(cvs);
-    tex.needsUpdate = true;
-    return tex;
-  }
-
-  _addArenaFloorMarkers() {
-    const shadowTex = this._makeContactShadowTexture();
-    const shadowGeo = new THREE.PlaneGeometry(1.18, 0.88);
-    shadowGeo.rotateX(-Math.PI / 2);
-    this.contactShadows = [
-      new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.88 })),
-      new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.88 })),
+  // -------------------------------------------------------------------------
+  // Level Builders (Campaign Side-Scroller vs 1v1 Duel Arena)
+  // -------------------------------------------------------------------------
+  _buildCampaignWorld() {
+    this.worldWidth = 6250;
+    const plats = [];
+    const props = [];
+    const landmarks = [
+      { kind: 'datm_gate', x: 1940, y: GROUND_Y, w: 320 },
+      { kind: 'fortress_wall', x: 5680, y: GROUND_Y, w: 560 },
     ];
-    this.contactShadows.forEach((s) => this.scene.add(s));
 
-    const ringGeo = new THREE.RingGeometry(0.42, 0.48, 32);
-    ringGeo.rotateX(-Math.PI / 2);
-    this.rings = [
-      new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.58, depthWrite: false, side: THREE.DoubleSide })),
-      new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xe11d48, transparent: true, opacity: 0.58, depthWrite: false, side: THREE.DoubleSide })),
-    ];
-    this.rings.forEach((r) => this.scene.add(r));
-  }
+    // Sector 1: Jungle Perimeter Road (with water pit gap before bridge)
+    plats.push({ x: -80, y: GROUND_Y, w: 1080, h: 90, kind: 'grass' });
+    plats.push({ x: 240, y: 365, w: 220, h: 14, kind: 'oneway' });
+    plats.push({ x: 520, y: 275, w: 190, h: 14, kind: 'oneway' });
+    plats.push({ x: 760, y: 360, w: 210, h: 14, kind: 'oneway' });
 
-  async _ensureSlotModel(slot, charId) {
-    if (this.modelCache[slot][charId]) return this.modelCache[slot][charId];
-    const buf = this.glbBuffers[charId];
-    const gltf = await this.loader.parseAsync(buf.slice(0), './assets/');
-    const root = gltf.scene;
-    const cfg = HEROES[charId];
-
-    const shadowMat = new THREE.MeshStandardMaterial({
-      color: 0x05050a,
-      roughness: 0.92,
-      metalness: 0.08,
-      emissive: cfg.shadowGlow,
-      emissiveIntensity: 0.65,
-    });
-
-    root.traverse((obj) => {
-      if (obj.isMesh) {
-        obj.castShadow = true;
-        obj.receiveShadow = true;
-        obj.frustumCulled = true;
-        if (obj.material?.isMeshStandardMaterial && (charId === 'zyrethia' || charId === 'doom')) {
-          obj.material.envMapIntensity = 1.35;
-        }
-        obj.userData.origMat = obj.material;
-        obj.userData.shadowMat = shadowMat;
-        if (this.shadowStyle === 'shadow') {
-          obj.material = shadowMat;
-        }
-      }
-    });
-    root.visible = false;
-    this.scene.add(root);
-
-    const mixer = new THREE.AnimationMixer(root);
-    const actions = {};
-    const oneShotClips = new Set(['Jump', 'JumpKick', 'Dash', 'LowKick', 'Punch', 'Uppercut', 'Kick', 'Special', 'Hit', 'KO']);
-    for (const clip of gltf.animations) {
-      const key = clip.name.split('_').pop();
-      const act = mixer.clipAction(clip);
-      if (oneShotClips.has(key)) {
-        act.setLoop(THREE.LoopOnce, 1);
-        act.clampWhenFinished = true;
-      } else {
-        act.setLoop(THREE.LoopRepeat);
-        // Prime continuous blend-tree layers without cutting mid-cycle
-        if (key === 'FightIdle' || key === 'Walk' || key === 'Run' || key === 'Crouch' || key === 'Block') {
-          act.play();
-          act.setEffectiveWeight(key === 'FightIdle' ? 1.0 : 0.0);
-        }
-      }
-      actions[key] = act;
+    // Sector 1b: Exploding River Bridge (x = 1000..1450) — planks detonate sequentially
+    for (let i = 0; i < 6; i++) {
+      plats.push({ x: 1000 + i * 75, y: GROUND_Y, w: 73, h: 18, kind: 'bridge', fuse: 0, destroyed: false });
     }
 
-    const entry = { root, mixer, actions };
-    this.modelCache[slot][charId] = entry;
-    return entry;
+    // Sector 2: DATM Checkered Courtyard & Gatehouse (x = 1450..3150)
+    plats.push({ x: 1450, y: GROUND_Y, w: 360, h: 90, kind: 'wood' });
+    plats.push({ x: 1810, y: GROUND_Y, w: 620, h: 90, kind: 'checker' });
+    plats.push({ x: 2430, y: GROUND_Y, w: 340, h: 90, kind: 'wood' });
+    plats.push({ x: 2770, y: GROUND_Y, w: 380, h: 90, kind: 'grass' });
+
+    plats.push({ x: 1580, y: 365, w: 210, h: 14, kind: 'oneway' });
+    plats.push({ x: 1965, y: 335, w: 270, h: 14, kind: 'oneway' });
+    plats.push({ x: 2340, y: 365, w: 200, h: 14, kind: 'oneway' });
+    plats.push({ x: 2660, y: 275, w: 210, h: 14, kind: 'oneway' });
+
+    props.push({ id: 1, kind: 'cone', x: 1785, y: GROUND_Y, broken: false });
+    props.push({ id: 2, kind: 'crate', x: 2185, y: GROUND_Y, hp: 35, broken: false });
+    props.push({ id: 3, kind: 'cone', x: 2445, y: GROUND_Y, broken: false });
+
+    // Sector 3: Gap Chasm Catwalks -> Fortress Runway (x = 3150..5150)
+    plats.push({ x: 3230, y: 395, w: 180, h: 14, kind: 'oneway' });
+    plats.push({ x: 3470, y: 325, w: 210, h: 14, kind: 'oneway' });
+    plats.push({ x: 3730, y: 405, w: 220, h: 14, kind: 'oneway' });
+    plats.push({ x: 3990, y: GROUND_Y, w: 1180, h: 90, kind: 'checker' });
+    plats.push({ x: 4160, y: 360, w: 240, h: 14, kind: 'oneway' });
+    plats.push({ x: 4470, y: 275, w: 220, h: 14, kind: 'oneway' });
+    plats.push({ x: 4770, y: 360, w: 230, h: 14, kind: 'oneway' });
+    props.push({ id: 4, kind: 'crate', x: 4320, y: GROUND_Y, hp: 35, broken: false });
+
+    // Sector 4: Cyber Core Boss Arena (x = 5170..6300)
+    plats.push({ x: 5170, y: GROUND_Y, w: 1130, h: 90, kind: 'checker' });
+    plats.push({ x: 5280, y: 372, w: 190, h: 14, kind: 'oneway' });
+    plats.push({ x: 5520, y: 295, w: 180, h: 14, kind: 'oneway' });
+    plats.push({ x: 5470, y: 395, w: 160, h: 14, kind: 'oneway' });
+
+    this.structures = { landmarks, platforms: plats, props };
+    this._spawnCampaignEntities();
   }
 
-  _makeFighterObj(slot, charId, model) {
-    // Remove previous physics body if re-initializing slot
-    const prev = this.fighters[slot - 1];
-    if (prev?.body) this.world.removeBody(prev.body);
+  _spawnCampaignEntities() {
+    this.enemies = [];
+    this.pickups = [];
+    this.nextEntityId = 1;
 
-    const body = this._createFighterBody(slot, charId);
-    const spawnX = slot === 1 ? ARENA.p1SpawnX : ARENA.p2SpawnX;
+    const addE = (kind, x, y, hp, dropBadge = null) => {
+      this.enemies.push({
+        id: this.nextEntityId++,
+        kind,
+        x,
+        y,
+        renderX: x,
+        renderY: y,
+        vx: kind === 'runner' ? -125 : 0,
+        vy: 0,
+        hp,
+        facing: -1,
+        aimAngle: Math.PI,
+        aimLocalAngle: 0,
+        dropBadge,
+        flashTimer: 0,
+        onGround: true,
+        fireCooldown: 0.7 + (this.nextEntityId % 5) * 0.25,
+        spawned: true,
+      });
+    };
+
+    // Wave placements along scrolling stage
+    addE('runner', 540, GROUND_Y, 22);
+    addE('sniper', 615, 275, 26);
+    addE('drone', 680, 145, 20, 'S');
+    addE('runner', 890, GROUND_Y, 22);
+
+    // Gate & Bridge defenders
+    addE('turret', 1580, 365, 55);
+    addE('runner', 1710, GROUND_Y, 24);
+    addE('sniper', 2100, 335, 28);
+    addE('drone', 1980, 130, 22, 'M');
+    addE('heavy', 2280, GROUND_Y, 72, 'B');
+    addE('turret', 2520, GROUND_Y, 60);
+    addE('sniper', 2760, 275, 30);
+    addE('drone', 2900, 140, 22, 'L');
+
+    // Chasm & Fortress Runway
+    addE('runner', 3310, 395, 24);
+    addE('sniper', 3560, 325, 30);
+    addE('drone', 3760, 135, 24, 'F');
+    addE('heavy', 4180, GROUND_Y, 80);
+    addE('turret', 4320, 360, 65);
+    addE('sniper', 4580, 275, 32);
+    addE('runner', 4740, GROUND_Y, 26);
+    addE('drone', 4880, 140, 24, 'S');
+    addE('heavy', 5030, GROUND_Y, 85, 'R');
+
+    // Boss: MECHA-DATM CORE at Sector 4
+    this.boss = {
+      x: 5830,
+      y: GROUND_Y,
+      hp: 960,
+      maxHp: 960,
+      alive: true,
+      flashTimer: 0,
+      shieldOpen: true,
+      phaseTimer: 0,
+      coreFireCooldown: 1.6,
+      pods: [
+        { ox: -48, oy: -182, hp: 190, maxHp: 190, flash: 0, angle: Math.PI, cd: 1.1 },
+        { ox: 48, oy: -182, hp: 190, maxHp: 190, flash: 0, angle: Math.PI, cd: 1.7 },
+      ],
+    };
+    this.bossLocked = false;
+  }
+
+  _buildDuelWorld() {
+    this.worldWidth = 1280;
+    this.boss = null;
+    this.bossLocked = false;
+    this.enemies = [];
+    this.pickups = [];
+
+    const landmarks = [
+      { kind: 'datm_gate', x: 480, y: GROUND_Y, w: 320 },
+    ];
+    const plats = [
+      { x: 0, y: GROUND_Y, w: 230, h: 90, kind: 'grass' },
+      { x: 230, y: GROUND_Y, w: 150, h: 90, kind: 'wood' },
+      { x: 380, y: GROUND_Y, w: 520, h: 90, kind: 'checker' },
+      { x: 900, y: GROUND_Y, w: 150, h: 90, kind: 'wood' },
+      { x: 1050, y: GROUND_Y, w: 230, h: 90, kind: 'grass' },
+
+      // Tiered Contra Duel Catwalks (drop-through one-way!)
+      { x: 210, y: 376, w: 230, h: 14, kind: 'oneway' },
+      { x: 840, y: 376, w: 230, h: 14, kind: 'oneway' },
+      { x: 500, y: 292, w: 280, h: 14, kind: 'oneway' },
+    ];
+    const props = [
+      { id: 1, kind: 'cone', x: 195, y: GROUND_Y, broken: false },
+      { id: 2, kind: 'crate', x: 640, y: GROUND_Y, hp: 35, broken: false },
+      { id: 3, kind: 'cone', x: 1085, y: GROUND_Y, broken: false },
+    ];
+    this.structures = { landmarks, platforms: plats, props };
+  }
+
+  _makeFighter(slot, charId, isCoop = false) {
+    const cfg = HEROES[charId] || HEROES.naruto;
+    const spawnX = isCoop ? (slot === 1 ? 140 : 210) : (slot === 1 ? 260 : 1020);
+    const maxHp = isCoop ? 3 : BASE_MAX_HP + cfg.hpBonus;
     return {
       slot,
       charId,
-      cfg: HEROES[charId],
-      model,
-      body,
-      pos: new THREE.Vector3(spawnX, 0, ARENA.laneZ),
-      prevPos: new THREE.Vector3(spawnX, 0, ARENA.laneZ),
-      renderPos: new THREE.Vector3(spawnX, 0, ARENA.laneZ),
-      vel: new THREE.Vector3(),
-      yaw: slot === 1 ? Math.PI * 0.44 : -Math.PI * 0.44,
-      hp: BASE_MAX_HP,
-      maxHp: BASE_MAX_HP,
-      superMeter: 25,
+      cfg,
+      x: spawnX,
+      y: GROUND_Y,
+      prevX: spawnX,
+      prevY: GROUND_Y,
+      renderX: spawnX,
+      renderY: GROUND_Y,
+      remoteTargetX: spawnX,
+      remoteTargetY: GROUND_Y,
+      vx: 0,
+      vy: 0,
+      facing: isCoop ? 1 : (slot === 1 ? 1 : -1),
+      aimX: isCoop ? 1 : (slot === 1 ? 1 : -1),
+      aimY: 0,
       onGround: true,
-      coyoteTimer: 0.11,
-      inputBuffer: null,
-      turnTimer: 0,
-      lastMoveSign: 0,
-      crouch: false,
-      blocking: false,
-      state: 'idle',
-      stateTime: 0,
-      attackType: null,
-      attackDidHit: false,
-      attackSeq: 0,
-      hitStun: 0,
-      dashTimer: 0,
-      bounceLeft: 1,
-      wallBounced: false,
-      squashY: 1.0,
-      squashVel: 0.0,
-      leanZ: 0.0,
-      dustAcc: 0.0,
-      comboCount: 0,
-      comboResetTimer: 0,
-      curClip: null,
-      locomotionWeights: { idle: 1, walk: 0, run: 0, crouch: 0, block: 0 },
+      coyoteTimer: 0.1,
+      dropThroughTimer: 0,
+      prone: false,
+      spinJump: false,
+      weapon: 'N',
+      rapidFire: false,
+      shielded: false,
+      shieldTimer: 0,
+      fireCooldown: 0,
+      muzzleFlash: 0,
+      overdriveTimer: 0,
+      invuln: 0,
+      respawnTimer: 0,
+      alive: true,
+      lives: 5 + cfg.extraLives,
+      hp: maxHp,
+      maxHp,
+      superMeter: 30,
+      animPhase: 0,
+      dustAcc: 0,
+      kills: 0,
     };
   }
 
-  async setupMatchFighters(p1CharId, p2CharId) {
-    for (const sl of [1, 2]) {
-      for (const m of Object.values(this.modelCache[sl])) {
-        m.root.visible = false;
-      }
-    }
-    const m1 = await this._ensureSlotModel(1, p1CharId);
-    const m2 = await this._ensureSlotModel(2, p2CharId);
-    m1.root.visible = true;
-    m2.root.visible = true;
-    this.rings?.[0]?.material.color.setHex(HEROES[p1CharId]?.auraColor || 0xf59e0b);
-    this.rings?.[1]?.material.color.setHex(HEROES[p2CharId]?.auraColor || 0xe11d48);
-
-    this.fighters[0] = this._makeFighterObj(1, p1CharId, m1);
-    this.fighters[1] = this._makeFighterObj(2, p2CharId, m2);
-    this._resetRoundPositions();
+  setupMatchFighters(p1CharId, p2CharId, hasP2 = true) {
+    const isCoop = this.gameMode === 'campaign';
+    this.fighters[0] = this._makeFighter(1, p1CharId, isCoop);
+    this.fighters[1] = hasP2 ? this._makeFighter(2, p2CharId || 'itachi', isCoop) : null;
   }
 
-  _resetRoundPositions() {
-    const [f1, f2] = this.fighters;
-    if (!f1 || !f2) return;
-
-    this._resetDynamicProps();
-
-    for (const f of this.fighters) {
-      const sx = f.slot === 1 ? ARENA.p1SpawnX : ARENA.p2SpawnX;
-      f.pos.set(sx, 0, ARENA.laneZ);
-      f.prevPos.copy(f.pos);
-      f.renderPos.copy(f.pos);
-      f.vel.set(0, 0, 0);
-      f.body.position.set(sx, 0, ARENA.laneZ);
-      f.body.velocity.set(0, 0, 0);
-      f.yaw = f.slot === 1 ? Math.PI * 0.44 : -Math.PI * 0.44;
-      f.hp = f.maxHp;
-      f.crouch = false;
-      f.blocking = false;
-      f.coyoteTimer = 0.11;
-      f.inputBuffer = null;
-      f.turnTimer = 0;
-      f.lastMoveSign = 0;
-      f.state = 'idle';
-      f.stateTime = 0;
-      f.attackType = null;
-      f.attackDidHit = false;
-      f.hitStun = 0;
-      f.bounceLeft = 1;
-      f.wallBounced = false;
-      f.squashY = 1.0;
-      f.squashVel = 0.0;
-      f.leanZ = 0.0;
-      f.comboCount = 0;
-      f.model.root.position.copy(f.pos);
-      f.model.root.rotation.set(0, f.yaw, 0);
-      f.model.root.scale.set(1, 1, 1);
-      f.locomotionWeights = { idle: 1, walk: 0, run: 0, crouch: 0, block: 0 };
-      this._playClip(f, 'FightIdle', 0.05);
-    }
-
-    this.koSlowTimer = 0;
-    this.hitstop = 0;
-    this.seenHitSeqs.clear();
-  }
-
-  async startMatch({ mode, p1Char, p2Char, mySlot = 1, aiDifficulty = 'medium' }) {
+  async startMatch({ mode = 'solo', gameMode = 'campaign', p1Char = 'naruto', p2Char = 'itachi', mySlot = 1, aiDifficulty = 'medium' }) {
     this.mode = (mode === 'wifi' || mode === 'online') ? 'wifi' : 'solo';
+    this.gameMode = gameMode === 'duel' ? 'duel' : 'campaign';
     this.aiDifficulty = aiDifficulty;
     this.mySlot = mySlot;
+
     this.round = 1;
     this.p1Wins = 0;
     this.p2Wins = 0;
+    this.score = 0;
+    this.capsuleIdx = 0;
     this.shakeAmt = 0;
-    this.input.clearEdges();
-
-    await this.setupMatchFighters(p1Char, p2Char);
-    this.fighters[0].superMeter = 25;
-    this.fighters[1].superMeter = 25;
     this._hudCache = {};
-    try {
-      this.renderer.compile(this.scene, this.camera);
-    } catch {
-      // ignore shader compile warm-up
+    this.seenHitSeqs.clear();
+    this.input.clearEdges();
+    this._clearPooledObjects();
+
+    const hasP2 = this.gameMode === 'duel' || this.mode === 'wifi';
+    if (this.gameMode === 'campaign') {
+      this._buildCampaignWorld();
+    } else {
+      this._buildDuelWorld();
     }
+    this.setupMatchFighters(p1Char, p2Char, hasP2);
+
+    this.camX = 0;
+    this.targetCamX = 0;
+
     sound.unlock();
     sound.setAmbienceActive(true, this.shadowStyle === 'shadow');
 
@@ -1026,141 +659,80 @@ export class ShadowDuelGame {
       this.ui.pcHints.classList.toggle('hidden', this.input.touchVisible);
     }
 
-    this._beginRound(1);
+    if (this.gameMode === 'campaign') {
+      this.roundPhase = 'fight';
+      this.roundTimer = ROUND_SECONDS;
+      this.showBanner('DATM WARZONE · GO!', 0.95);
+      sound.playRoundStart();
+      sound.playFightGo();
+    } else {
+      this._beginDuelRound(1);
+    }
+
     this._syncHudNames();
     this._updateHud();
   }
 
-  _beginRound(r) {
+  _clearPooledObjects() {
+    for (const b of this.bullets) b.active = false;
+    for (const p of this.particles) p.active = false;
+    for (const e of this.explosions) e.active = false;
+  }
+
+  _beginDuelRound(r) {
     this.round = r;
     this.roundTimer = ROUND_SECONDS;
-    this._timerBroadcastSec = ROUND_SECONDS;
     this.roundPhase = 'intro';
-    this.phaseTimer = 1.3;
-    this._resetRoundPositions();
-    this._snapCameraImmediate();
-    this.showBanner(`ROUND ${r}`, 1.15);
+    this.phaseTimer = 1.25;
+    this._duelDroneTimer = 4.0;
+    this.seenHitSeqs.clear();
+    this._clearPooledObjects();
+    this._buildDuelWorld();
+
+    for (const f of this.fighters) {
+      if (!f) continue;
+      const sx = f.slot === 1 ? 260 : 1020;
+      f.x = sx;
+      f.y = GROUND_Y;
+      f.prevX = sx;
+      f.prevY = GROUND_Y;
+      f.renderX = sx;
+      f.renderY = GROUND_Y;
+      f.vx = 0;
+      f.vy = 0;
+      f.facing = f.slot === 1 ? 1 : -1;
+      f.aimX = f.facing;
+      f.aimY = 0;
+      f.hp = f.maxHp;
+      f.alive = true;
+      f.invuln = 0;
+      f.weapon = 'N';
+      f.rapidFire = false;
+      f.shielded = false;
+      f.prone = false;
+      f.spinJump = false;
+    }
+
+    this.showBanner(`ROUND ${r}`, 1.1);
     sound.playRoundStart();
   }
 
   _syncHudNames() {
     const [f1, f2] = this.fighters;
-    if (!f1 || !f2) return;
-    if (this.ui.p1Name) {
-      const tag = this.mode === 'wifi' && this.mySlot === 1 ? ' (YOU)' : '';
-      this.ui.p1Name.textContent = `P1 · ${f1.cfg.name.toUpperCase()}${tag}`;
+    if (this.ui.p1Name && f1) {
+      const myTag = this.mode === 'wifi' && this.mySlot === 1 ? ' (YOU)' : '';
+      this.ui.p1Name.textContent = `P1 · ${f1.cfg.name.toUpperCase()}${myTag}`;
     }
     if (this.ui.p2Name) {
-      let tag = '';
-      if (this.mode === 'solo') tag = ' (AI)';
-      else if (this.mode === 'wifi' && this.mySlot === 2) tag = ' (YOU)';
-      this.ui.p2Name.textContent = `P2 · ${f2.cfg.name.toUpperCase()}${tag}`;
-    }
-  }
-
-  _updateAnimationBlendTree(fighter, dt) {
-    const acts = fighter.model.actions;
-    const oneShots = ['Jump', 'JumpKick', 'Dash', 'LowKick', 'Punch', 'Uppercut', 'Kick', 'Special', 'Hit', 'KO', 'Victory'];
-    if (fighter.state !== 'idle' || !fighter.onGround) {
-      return;
-    }
-
-    // Smoothly fade out any clamped one-shot action before returning to continuous blend tree
-    const fadeRate = Math.min(1, dt * 18);
-    for (const k of oneShots) {
-      const a = acts[k];
-      if (!a) continue;
-      const w = a.getEffectiveWeight();
-      if (a.isRunning() || w > 0.01) {
-        const nextW = THREE.MathUtils.lerp(w, 0, fadeRate);
-        a.setEffectiveWeight(nextW);
-        if (nextW < 0.02) a.stop();
+      if (this.gameMode === 'campaign' && !f2) {
+        this.ui.p2Name.textContent = 'DATM MISSION · ZONE';
+      } else if (f2) {
+        const tag = this.gameMode === 'duel' && this.mode === 'solo'
+          ? ' (AI)'
+          : (this.mode === 'wifi' && this.mySlot === 2 ? ' (YOU)' : '');
+        this.ui.p2Name.textContent = `P2 · ${f2.cfg.name.toUpperCase()}${tag}`;
       }
     }
-
-    // Continuous normalized blend tree between FightIdle, Walk, Run, Crouch, Block
-    const speedRatio = THREE.MathUtils.clamp(Math.abs(fighter.vel.x) / fighter.cfg.moveSpeed, 0, 1.35);
-    const targets = {
-      idle: 0,
-      walk: 0,
-      run: 0,
-      crouch: 0,
-      block: 0,
-    };
-
-    if (fighter.blocking) {
-      targets.block = 1.0;
-    } else if (fighter.crouch) {
-      targets.crouch = 1.0;
-    } else if (speedRatio < 0.09) {
-      targets.idle = 1.0;
-    } else if (speedRatio <= 0.72) {
-      const t = THREE.MathUtils.smoothstep(speedRatio, 0.09, 0.72);
-      targets.idle = 1.0 - t;
-      targets.walk = t;
-    } else {
-      const t = THREE.MathUtils.smoothstep(speedRatio, 0.72, 1.08);
-      targets.walk = 1.0 - t;
-      targets.run = t;
-    }
-
-    const rate = Math.min(1, dt * 14);
-    const mapClip = {
-      idle: acts.FightIdle || acts.Idle,
-      walk: acts.Walk,
-      run: acts.Run || acts.Walk,
-      crouch: acts.Crouch || acts.FightIdle,
-      block: acts.Block || acts.FightIdle,
-    };
-
-    for (const key of Object.keys(targets)) {
-      fighter.locomotionWeights[key] = THREE.MathUtils.lerp(fighter.locomotionWeights[key] ?? 0, targets[key], rate);
-      const act = mapClip[key];
-      if (!act) continue;
-      if (!act.isRunning() && fighter.locomotionWeights[key] > 0.01) act.play();
-      act.setEffectiveWeight(fighter.locomotionWeights[key]);
-      if (key === 'walk' || key === 'run') {
-        act.setEffectiveTimeScale(0.95 + speedRatio * 0.42);
-      }
-    }
-  }
-
-  _playClip(fighter, name, fade = 0.10) {
-    const acts = fighter.model.actions;
-    const next = acts[name] || acts.FightIdle || acts.Idle;
-    if (!next) return;
-    const isOneShot = ['Jump', 'JumpKick', 'Dash', 'LowKick', 'Punch', 'Uppercut', 'Kick', 'Special', 'Hit', 'KO'].includes(name);
-    if (fighter.curClip === name && !isOneShot) return;
-
-    // Fade down background locomotion blend-tree weights smoothly during one-shot/victory actions
-    for (const k of ['FightIdle', 'Idle', 'Walk', 'Run', 'Crouch', 'Block']) {
-      const bg = acts[k];
-      if (bg && bg !== next) {
-        bg.setEffectiveWeight(name === 'FightIdle' && k === 'FightIdle' ? 1.0 : 0.0);
-      }
-    }
-
-    const prev = fighter.curClip ? acts[fighter.curClip] : null;
-    const speed = name === 'Walk' || name === 'Run' ? 1.25 : name === 'Dash' ? 1.4 : 1.0;
-    next.reset().setEffectiveTimeScale(speed).setEffectiveWeight(1.0).play();
-    if (prev && prev !== next) {
-      prev.crossFadeTo(next, fade, true);
-    }
-    fighter.curClip = name;
-  }
-
-  showBanner(msg, dur = 1.2) {
-    if (!this.ui.centerBanner) return;
-    this.ui.centerBanner.textContent = msg;
-    this.ui.centerBanner.classList.remove('hidden');
-    this.bannerTimer = dur;
-  }
-
-  showToast(msg, dur = 1.8) {
-    if (!this.ui.toastMsg) return;
-    this.ui.toastMsg.textContent = msg;
-    this.ui.toastMsg.classList.remove('hidden');
-    this.toastTimer = dur;
   }
 
   pause() {
@@ -1173,1223 +745,1358 @@ export class ShadowDuelGame {
     if (this.gameState !== 'paused') return;
     this.gameState = 'fighting';
     this.ui.pauseScreen.classList.add('hidden');
+    this.input.clearEdges();
+    this._lastTs = performance.now();
   }
 
   backToMenu() {
     if (this.mode === 'wifi') this.net.leaveRoom();
-    sound.stopClips(0.08);
     this.gameState = 'menu';
-    sound.setAmbienceActive(true, this.shadowStyle === 'shadow');
     this.ui.hud.classList.add('hidden');
     this.ui.pauseScreen.classList.add('hidden');
     this.ui.endScreen.classList.add('hidden');
     this.ui.menuScreen.classList.remove('hidden');
+    this.input.clearEdges();
+    sound.stopClips(0.08);
+    sound.setAmbienceActive(true, this.shadowStyle === 'shadow');
+  }
+
+  showBanner(text, sec = 1.1) {
+    if (!this.ui.centerBanner) return;
+    this.ui.centerBanner.textContent = text;
+    this.ui.centerBanner.classList.remove('hidden');
+    this.bannerTimer = sec;
+  }
+
+  showToast(text, sec = 2.0) {
+    if (!this.ui.toastMsg) return;
+    this.ui.toastMsg.textContent = text;
+    this.ui.toastMsg.classList.remove('hidden');
+    this.toastTimer = sec;
   }
 
   // -------------------------------------------------------------------------
-  // Wi-Fi 1v1 Sync
+  // Pooled Particles, Explosions & Weapons
   // -------------------------------------------------------------------------
-  _bindNetworkEvents() {
-    this.net.on('state', (msg) => {
-      if (this.mode !== 'wifi' || !this.fighters[0] || !this.fighters[1]) return;
-      const remoteSlot = this.mySlot === 1 ? 2 : 1;
-      if (msg.fromSlot !== remoteSlot) return;
-      const rf = this.fighters[remoteSlot - 1];
-      rf.netTarget = {
-        x: Number(msg.x),
-        y: Number(msg.y),
-        yaw: Number(msg.yaw),
-        hp: Number(msg.hp),
-        maxHp: Number(msg.mhp || BASE_MAX_HP),
-        superMeter: Number(msg.sup),
-        blocking: Boolean(msg.blk),
-        crouch: Boolean(msg.cr),
-        state: msg.st || 'idle',
-        attackType: msg.st && MOVES[msg.st] ? msg.st : null,
-        clip: msg.anim || 'FightIdle',
-        leanZ: Number(msg.lz || 0),
-        squashY: Number(msg.sy || 1),
-      };
-      if (rf.curClip !== rf.netTarget.clip) {
-        this._playClip(rf, rf.netTarget.clip, 0.08);
+  _spawnParticles(x, y, color, count = 8, speed = 220) {
+    let spawned = 0;
+    for (let i = 0; i < this.particles.length && spawned < count; i++) {
+      const p = this.particles[i];
+      if (p.active) continue;
+      p.active = true;
+      p.x = x;
+      p.y = y;
+      const a = Math.random() * Math.PI * 2;
+      const sp = speed * (0.4 + Math.random() * 0.8);
+      p.vx = Math.cos(a) * sp;
+      p.vy = Math.sin(a) * sp - 40;
+      p.maxLife = 0.28 + Math.random() * 0.24;
+      p.life = p.maxLife;
+      p.size = 3 + Math.random() * 4;
+      p.color = color;
+      spawned++;
+    }
+  }
+
+  _spawnExplosion(x, y, radius = 34, silent = false) {
+    for (let i = 0; i < this.explosions.length; i++) {
+      const ex = this.explosions[i];
+      if (ex.active) continue;
+      ex.active = true;
+      ex.x = x;
+      ex.y = y;
+      ex.radius = radius;
+      ex.maxLife = 0.36;
+      ex.life = ex.maxLife;
+      break;
+    }
+    this._spawnParticles(x, y, '#fbbf24', 10, 260);
+    if (!silent) {
+      const pan = clamp(((x - this.camX) / this.vw - 0.5) * 2, -1, 1);
+      sound.playExplosion(radius / 32, pan, 'exp');
+    }
+  }
+
+  _allocBullet(props) {
+    for (let i = 0; i < this.bullets.length; i++) {
+      const b = this.bullets[i];
+      if (!b.active) {
+        Object.assign(b, props, { active: true, life: props.life || 1.6, age: 0 });
+        return b;
       }
-      if (msg.atkSeq && msg.atkSeq !== rf.lastRemoteAtkSeq) {
-        rf.lastRemoteAtkSeq = msg.atkSeq;
-        const pos = { x: rf.pos.x, y: rf.pos.y + 1.0, z: ARENA.laneZ };
-        if (msg.atkKind === 'special') sound.playSpecialCast(rf.charId, pos, rf.slot);
-        else if (msg.atkKind === 'dash') sound.playDash(rf.charId, pos, rf.slot);
-        else if (msg.atkKind === 'jump') sound.playJump(rf.charId, pos, rf.slot, surfaceAtX(rf.pos.x));
-        else if (msg.atkKind) {
-          const heavy = msg.atkKind === 'kick' || msg.atkKind === 'jumpkick' || msg.atkKind === 'uppercut';
-          sound.playWhoosh(rf.charId, pos, heavy, rf.slot);
-        }
-      }
-    });
+    }
+    return null;
+  }
 
-    this.net.on('hit_attempt', (msg) => {
-      if (this.mode !== 'wifi' || this.roundPhase !== 'fight') return;
-      const me = this.fighters[this.mySlot - 1];
-      if (!me || msg.targetSlot !== this.mySlot) return;
-      if (this.seenHitSeqs.has(msg.seq)) return;
-      this.seenHitSeqs.add(msg.seq);
+  _spawnWeaponVolley(f, weaponCode, aimX, aimY, originX = f.x, originY = f.y, fromRemote = false) {
+    const w = WEAPONS[weaponCode] || WEAPONS.N;
+    const mag = Math.hypot(aimX, aimY) || 1;
+    const nx = aimX / mag;
+    const ny = aimY / mag;
+    const baseAngle = Math.atan2(ny, nx);
+    const muzzleDist = f.prone ? 36 : 26;
+    const muzzleY = originY - (f.prone ? 11 : 32);
+    const mx = originX + Math.cos(baseAngle) * muzzleDist;
+    const my = muzzleY + Math.sin(baseAngle) * muzzleDist;
 
-      const attacker = this.fighters[msg.fromSlot - 1];
+    f.muzzleFlash = 0.08;
+    const pal = HERO_PALETTES[f.charId] || HERO_PALETTES.naruto;
 
-      if (attacker && me.attackType && MOVES[me.attackType] && !me.attackDidHit) {
-        me.attackDidHit = true;
-        me.vel.x = Math.sign(me.pos.x - attacker.pos.x || 1) * 4.2;
-        me.body.velocity.x = me.vel.x;
-        const mx = (me.pos.x + attacker.pos.x) * 0.5;
-        this._spawnSparks(new THREE.Vector3(mx, 1.25, ARENA.laneZ), 0xfef08a, 24);
-        sound.playClash({ x: mx, y: 1.25, z: ARENA.laneZ });
-        this.showBanner('CLASH!', 0.7);
-        this.net.send({
-          type: 'damage_ack',
-          seq: msg.seq,
-          clash: true,
-          victimSlot: this.mySlot,
-          attackerSlot: msg.fromSlot,
-          newHp: me.hp,
-          newSuper: Math.min(100, me.superMeter + 8),
-          attackerSuper: Math.min(100, attacker.superMeter + 8),
+    const pan = clamp(((mx - this.camX) / this.vw - 0.5) * 2, -1, 1);
+    sound.playGunshot(weaponCode, pan, `p${f.slot}`);
+
+    if (w.count > 1) {
+      const mid = (w.count - 1) * 0.5;
+      for (let i = 0; i < w.count; i++) {
+        const ang = baseAngle + (i - mid) * w.spread;
+        this._allocBullet({
+          owner: `p${f.slot}`,
+          slot: f.slot,
+          weapon: weaponCode,
+          x: mx,
+          y: my,
+          vx: Math.cos(ang) * w.speed,
+          vy: Math.sin(ang) * w.speed,
+          baseVy: Math.sin(ang) * w.speed,
+          baseVx: Math.cos(ang) * w.speed,
+          dmg: w.dmg,
+          pierce: w.pierce,
+          spiral: false,
+          color: w.color,
+          life: 1.1,
         });
-        return;
       }
-
-      const res = this._applyDamageLocal(me, attacker, msg.attackType, msg.dmg, msg.chip, msg.knock, msg.popY || 0, msg.hitStun);
-      this.net.send({
-        type: 'damage_ack',
-        seq: msg.seq,
-        victimSlot: this.mySlot,
-        attackerSlot: msg.fromSlot,
-        newHp: me.hp,
-        newSuper: me.superMeter,
-        attackerSuper: attacker ? Math.min(100, attacker.superMeter + (res.blocked ? 5 : 14)) : 0,
-        blocked: res.blocked,
-        wallSlam: res.wallSlam,
-        ko: me.hp <= 0,
-        attackType: msg.attackType,
+    } else {
+      const spreadJitter = w.spread > 0 ? (Math.random() - 0.5) * w.spread : 0;
+      const ang = baseAngle + spreadJitter;
+      this._allocBullet({
+        owner: `p${f.slot}`,
+        slot: f.slot,
+        weapon: weaponCode,
+        x: mx,
+        y: my,
+        vx: Math.cos(ang) * w.speed,
+        vy: Math.sin(ang) * w.speed,
+        baseVx: Math.cos(ang) * w.speed,
+        baseVy: Math.sin(ang) * w.speed,
+        dmg: w.dmg,
+        pierce: w.pierce,
+        spiral: Boolean(w.spiral),
+        color: w.color || pal.aura,
+        life: 1.35,
       });
+    }
 
-      if (attacker) {
-        attacker.comboCount = res.blocked ? 0 : attacker.comboCount + 1;
-        attacker.comboResetTimer = 1.4;
-        if (!res.blocked) attacker.superMeter = Math.min(100, attacker.superMeter + 12);
+    if (!fromRemote && this.mode === 'wifi' && f.slot === this.mySlot) {
+      this.net.send({
+        type: 'shoot_event',
+        weapon: weaponCode,
+        aimX: nx,
+        aimY: ny,
+        x: originX,
+        y: originY,
+      });
+    }
+  }
+
+  _triggerOverdrive(f, fromRemote = false) {
+    if (!fromRemote) {
+      if (f.superMeter < 50 || !f.alive) return;
+      f.superMeter -= 50;
+      if (this.mode === 'wifi' && f.slot === this.mySlot) {
+        this.net.send({ type: 'special_event' });
       }
-      if (me.hp <= 0 && this.mySlot === 1) {
-        this._triggerRoundKO(msg.fromSlot);
-      }
+    }
+    f.overdriveTimer = 1.15;
+    const pal = HERO_PALETTES[f.charId] || HERO_PALETTES.naruto;
+    const my = f.y - 28;
+    // Signature 7-orb Contra fan burst
+    for (let i = -3; i <= 3; i++) {
+      const ang = Math.atan2(f.aimY, f.aimX) + i * 0.14;
+      this._allocBullet({
+        owner: `p${f.slot}`,
+        slot: f.slot,
+        weapon: 'OVERDRIVE',
+        x: f.x + Math.cos(ang) * 24,
+        y: my + Math.sin(ang) * 24,
+        vx: Math.cos(ang) * 620,
+        vy: Math.sin(ang) * 620,
+        dmg: 45,
+        pierce: true,
+        spiral: false,
+        color: pal.aura,
+        life: 1.4,
+      });
+    }
+    this.shakeAmt = Math.min(14, this.shakeAmt + 7);
+    const pan = clamp(((f.x - this.camX) / this.vw - 0.5) * 2, -1, 1);
+    sound.playSpecialCast(f.charId, pan, `p${f.slot}`);
+    this.showToast(`${f.cfg.name.toUpperCase()} SHADOW SURGE!`, 1.1);
+  }
+
+  _spawnPickup(x, y, badge = null, forceId = null) {
+    const pick = badge || CAPSULE_ROTATION[this.capsuleIdx++ % CAPSULE_ROTATION.length];
+    const id = forceId ?? this.nextEntityId++;
+    this.pickups.push({
+      id,
+      badge: pick,
+      x,
+      y: Math.min(y, 180),
+      vy: 68,
+      onGround: false,
+      life: 18,
     });
+    return id;
+  }
 
-    this.net.on('damage_ack', (msg) => {
-      if (this.mode !== 'wifi') return;
-      const victim = this.fighters[msg.victimSlot - 1];
-      const attacker = this.fighters[msg.attackerSlot - 1];
-      if (!victim) return;
+  // -------------------------------------------------------------------------
+  // Fixed 60 Hz Physics Step (Players, Enemies, Bullets, Boss, AI)
+  // -------------------------------------------------------------------------
+  _stepFixed(dt) {
+    this.physicsStepsTotal += 1;
+    this._simTime += dt;
 
-      if (msg.clash) {
-        victim.superMeter = msg.newSuper;
-        if (attacker) {
-          attacker.superMeter = msg.attackerSuper;
-          attacker.vel.x = Math.sign(attacker.pos.x - victim.pos.x || -1) * 4.2;
-          attacker.body.velocity.x = attacker.vel.x;
+    if (this.bannerTimer > 0) {
+      this.bannerTimer -= dt;
+      if (this.bannerTimer <= 0) this.ui.centerBanner.classList.add('hidden');
+    }
+    if (this.toastTimer > 0) {
+      this.toastTimer -= dt;
+      if (this.toastTimer <= 0) this.ui.toastMsg.classList.add('hidden');
+    }
+    if (this.shakeAmt > 0) this.shakeAmt = Math.max(0, this.shakeAmt - dt * 28);
+
+    // 1v1 Duel Round flow
+    if (this.gameMode === 'duel') {
+      if (this.roundPhase === 'intro') {
+        this.phaseTimer -= dt;
+        if (this.phaseTimer <= 0) {
+          this.roundPhase = 'fight';
+          this.showBanner('FIGHT!', 0.75);
+          sound.playFightGo();
+          if (this.mode === 'wifi' && this.mySlot === 1) {
+            this.net.send({ type: 'round_sync', phase: 'fight', round: this.round });
+          }
         }
-        const mx = (victim.pos.x + (attacker?.pos.x || 0)) * 0.5;
-        this._spawnSparks(new THREE.Vector3(mx, 1.25, ARENA.laneZ), 0xfef08a, 24);
-        sound.playClash({ x: mx, y: 1.25, z: ARENA.laneZ });
-        this.showBanner('CLASH!', 0.7);
+        return;
+      }
+      if (this.roundPhase === 'round_over') {
+        this.phaseTimer -= dt;
+        if (this.phaseTimer <= 0) {
+          if (this.p1Wins >= ROUNDS_TO_WIN || this.p2Wins >= ROUNDS_TO_WIN) {
+            const winSlot = this.p1Wins > this.p2Wins ? 1 : 2;
+            this._finishMatch(winSlot, `Score ${this.p1Wins} - ${this.p2Wins} · First to ${ROUNDS_TO_WIN}`);
+          } else {
+            this._beginDuelRound(this.round + 1);
+            if (this.mode === 'wifi' && this.mySlot === 1) {
+              this.net.send({ type: 'round_sync', phase: 'round_begin', round: this.round, p1Wins: this.p1Wins, p2Wins: this.p2Wins });
+            }
+          }
+        }
         return;
       }
 
-      victim.hp = msg.newHp;
-      victim.superMeter = msg.newSuper;
-      if (attacker) {
-        attacker.superMeter = Math.min(100, msg.attackerSuper ?? attacker.superMeter);
-        attacker.comboCount = msg.blocked ? 0 : attacker.comboCount + 1;
-        attacker.comboResetTimer = 1.4;
-        if (!msg.blocked && attacker.comboCount >= 2) sound.playCombo(attacker.comboCount, { x: attacker.pos.x, y: 1.4, z: ARENA.laneZ });
-      }
-
-      const specY = MOVES[msg.attackType]?.hitY || 1.22;
-      const impact = new THREE.Vector3(victim.pos.x, victim.pos.y + (victim.crouch ? 0.65 : specY), ARENA.laneZ);
-      const colHex = msg.blocked ? 0x38bdf8 : msg.attackType === 'special' ? attacker?.cfg.auraColor || 0xf59e0b : 0xfde047;
-      this._spawnSparks(impact, colHex, msg.blocked ? 10 : 22);
-
-      if (msg.blocked) sound.playBlock(victim.charId, impact, victim.slot);
-      else if (msg.attackType === 'special') sound.playSpecialHit(victim.charId, impact, victim.slot);
-      else if (msg.attackType === 'uppercut') sound.playUppercutHit(victim.charId, impact, victim.slot);
-      else if (msg.attackType === 'kick' || msg.attackType === 'lowkick' || msg.attackType === 'jumpkick') {
-        sound.playKickHit(victim.charId, impact, victim.slot);
-      } else sound.playPunchHit(victim.charId, impact, victim.slot);
-
-      if (msg.wallSlam) {
-        this.showToast('WALL SLAM! +5', 1.1);
-        sound.playWallSlam(victim.charId, impact, victim.slot);
-        this._nudgeCornerProps(victim.pos.x, Math.sign(victim.pos.x) * 8.0);
-      }
-
-      this.hitstop = msg.attackType === 'special' ? 0.085 : 0.045;
-      this.shakeAmt = msg.attackType === 'special' ? 0.25 : 0.10;
-
-      if (msg.ko) {
-        victim.state = 'ko';
-        this.koSlowTimer = 0.90;
-        this._playClip(victim, 'KO', 0.06);
-        sound.playKO(victim.charId, impact, victim.slot);
-        if (this.mySlot === 1) {
-          this._triggerRoundKO(msg.attackerSlot);
+      if (this.roundPhase === 'fight') {
+        const prevSec = Math.ceil(this.roundTimer);
+        this.roundTimer = Math.max(0, this.roundTimer - dt);
+        const nowSec = Math.ceil(this.roundTimer);
+        if (nowSec !== prevSec && this.mode === 'wifi' && this.mySlot === 1) {
+          this.net.send({ type: 'round_sync', roundTimer: this.roundTimer });
         }
-      } else if (!msg.blocked) {
-        victim.state = 'hit';
-        victim.hitStun = 0.28;
-        this._playClip(victim, 'Hit', 0.05);
-      }
-    });
-
-    this.net.on('round_sync', (msg) => {
-      if (this.mode !== 'wifi' || this.mySlot === 1) return;
-      this.round = Number(msg.round);
-      this.p1Wins = Number(msg.p1Wins);
-      this.p2Wins = Number(msg.p2Wins);
-      this.roundTimer = Number(msg.timer);
-      if (msg.event === 'next_round') {
-        this._beginRound(this.round);
-      } else if (msg.event === 'fight_go') {
-        this.roundPhase = 'fight';
-        this.showBanner('FIGHT!', 0.85);
-        sound.playFightGo();
-      } else if (msg.event === 'round_over') {
-        this.roundPhase = 'ko_wait';
-        this._applyRoundWinnerVisuals(msg.winnerSlot, msg.reason);
-      } else if (msg.event === 'match_over') {
-        this._finishMatch(msg.winnerSlot);
-      }
-    });
-
-    this.net.on('peer_left', () => {
-      if (this.mode === 'wifi' && (this.gameState === 'fighting' || this.gameState === 'ended')) {
-        this.showToast(`Opponent left Room ${this.net.roomCode || ''}`.trim(), 2.8);
-        setTimeout(() => this.backToMenu(), 1200);
-      }
-    });
-  }
-
-  _nudgeCornerProps(xPos, impulseX) {
-    for (const p of this.dynProps) {
-      if (Math.sign(p.body.position.x) === Math.sign(xPos) && Math.abs(p.body.position.x - xPos) < 2.2) {
-        p.body.wakeUp();
-        p.body.applyImpulse(new CANNON.Vec3(impulseX * 0.9, 6.5, (Math.random() - 0.5) * 3.0), new CANNON.Vec3(0, 0.25, 0));
+        if (this.roundTimer <= 0 && (this.mode === 'solo' || this.mySlot === 1)) {
+          const [f1, f2] = this.fighters;
+          const winner = (f1.hp / f1.maxHp) >= (f2.hp / f2.maxHp) ? 1 : 2;
+          this._resolveDuelRound(winner, 'TIME OVER!');
+          return;
+        }
       }
     }
-  }
 
-  // -------------------------------------------------------------------------
-  // Physics-Driven Combat Mechanics
-  // -------------------------------------------------------------------------
-  _startDash(fighter, dirX) {
-    if (fighter.state !== 'idle' || !fighter.onGround || dirX === 0) return;
-    fighter.state = 'dash';
-    fighter.stateTime = 0;
-    fighter.dashTimer = 0.24;
-    fighter.blocking = false;
-    fighter.crouch = false;
-    fighter.vel.x = dirX * fighter.cfg.dashSpeed * 1.12;
-    fighter.body.velocity.x = fighter.vel.x;
-    fighter.squashY = 0.92;
-    fighter.leanZ = -dirX * 0.14;
-    fighter.attackSeq = ++this.attackSeq;
-    sound.playDash(fighter.charId, { x: fighter.pos.x, y: 1.0, z: ARENA.laneZ }, fighter.slot);
-    this._playClip(fighter, 'Dash', 0.05);
-    this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.06, ARENA.laneZ), -dirX, 8);
-    if (this.mode === 'wifi' && fighter.slot === this.mySlot) {
-      this._sendMyNetState(true, 'dash');
-    }
-  }
-
-  _startAttack(fighter, kind) {
-    const canAirKick = kind === 'jumpkick' && !fighter.onGround && fighter.state === 'idle';
-    if (!canAirKick && (fighter.state !== 'idle' || !fighter.onGround)) return false;
-
-    const spec = MOVES[kind];
-    if (!spec) return false;
-    if (kind === 'special' && fighter.superMeter < spec.superCost) {
-      if (fighter.slot === this.mySlot || this.mode !== 'wifi') {
-        this.showToast('Need 50% SHADOW energy!', 1.2);
+    // Update Sequential Bridge Fuses (Campaign Sector 1b)
+    if (this.gameMode === 'campaign') {
+      for (const p of this.structures.platforms) {
+        if (p.kind !== 'bridge' || p.destroyed) continue;
+        if (p.fuse === 0) {
+          const triggered = this.fighters.some((f) => f && f.alive && f.onGround && f.x >= p.x + 8 && f.x <= p.x + p.w + 18 && Math.abs(f.y - p.y) < 10);
+          if (triggered) p.fuse = 0.001;
+        } else {
+          p.fuse += dt;
+          if (p.fuse >= 0.52) {
+            p.destroyed = true;
+            this._spawnExplosion(p.x + p.w * 0.5, p.y + 8, 40);
+          }
+        }
       }
-      return false;
     }
 
-    const pos = { x: fighter.pos.x, y: fighter.pos.y + 1.1, z: ARENA.laneZ };
-    if (kind === 'special') {
-      fighter.superMeter -= spec.superCost;
-      fighter.squashY = 1.07;
-      sound.playSpecialCast(fighter.charId, pos, fighter.slot);
-      this._spawnSparks(new THREE.Vector3(fighter.pos.x, 1.1, ARENA.laneZ), fighter.cfg.auraColor, 20);
-      this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.06, ARENA.laneZ), -(fighter.yaw >= 0 ? 1 : -1), 10);
+    // Read Local / AI Inputs & Step Fighters
+    const [f1, f2] = this.fighters;
+    if (this.mode === 'solo') {
+      const p1In = this.input.getInput();
+      this._stepFighter(f1, p1In, dt);
+      if (f2) {
+        const p2In = this._computeDuelAiInput(f2, f1, dt);
+        this._stepFighter(f2, p2In, dt);
+      }
     } else {
-      const heavy = kind === 'kick' || kind === 'jumpkick' || kind === 'uppercut';
-      sound.playWhoosh(fighter.charId, pos, heavy, fighter.slot);
+      const localF = this.fighters[this.mySlot - 1];
+      const remoteF = this.fighters[this.mySlot === 1 ? 1 : 0];
+      if (localF) this._stepFighter(localF, this.input.getInput(), dt);
+      if (remoteF) this._stepRemoteFighter(remoteF, dt);
+
+      this._netSendAcc += dt;
+      if (localF && this._netSendAcc >= 0.035) {
+        this._netSendAcc = 0;
+        this.net.send({
+          type: 'state',
+          x: localF.x,
+          y: localF.y,
+          vx: localF.vx,
+          vy: localF.vy,
+          facing: localF.facing,
+          aimX: localF.aimX,
+          aimY: localF.aimY,
+          prone: localF.prone,
+          spinJump: localF.spinJump,
+          onGround: localF.onGround,
+          weapon: localF.weapon,
+          rapidFire: localF.rapidFire,
+          shielded: localF.shielded,
+          alive: localF.alive,
+          lives: localF.lives,
+          hp: localF.hp,
+          superMeter: localF.superMeter,
+        });
+      }
     }
 
-    fighter.state = kind;
-    fighter.stateTime = 0;
-    fighter.attackType = kind;
-    fighter.attackDidHit = false;
-    fighter.blocking = false;
-    fighter.crouch = false;
-    fighter.attackSeq = ++this.attackSeq;
-
-    this._playClip(fighter, spec.clip, 0.05);
-    if (this.mode === 'wifi' && fighter.slot === this.mySlot) {
-      this._sendMyNetState(true, kind);
-    }
-    return true;
-  }
-
-  _getMoveDamage(fighter, kind) {
-    const c = fighter.cfg;
-    if (kind === 'punch') return c.punchDmg;
-    if (kind === 'uppercut') return c.uppercutDmg;
-    if (kind === 'kick') return c.kickDmg;
-    if (kind === 'lowkick') return c.lowKickDmg;
-    if (kind === 'jumpkick') return c.jumpKickDmg;
-    return c.specialDmg;
-  }
-
-  _triggerWallSlam(victim, knockSign) {
-    if (victim.wallBounced) return false;
-    victim.wallBounced = true;
-    victim.hp = Math.max(0, victim.hp - 5);
-    victim.vel.x = -knockSign * Math.max(2.6, Math.abs(victim.vel.x) * 0.62);
-    victim.vel.y = Math.max(victim.vel.y, 2.5);
-    victim.body.velocity.set(victim.vel.x, victim.vel.y, 0);
-    victim.onGround = false;
-    this._nudgeCornerProps(victim.pos.x, knockSign * 14.0);
-    sound.playWallSlam(victim.charId, { x: victim.pos.x, y: 1.0, z: ARENA.laneZ }, victim.slot);
-    this._spawnSparks(new THREE.Vector3(victim.pos.x, Math.max(0.8, victim.pos.y + 0.7), ARENA.laneZ), 0xf97316, 16);
-    this.showToast('WALL SLAM! +5', 1.1);
-    return true;
-  }
-
-  _applyDamageLocal(victim, attacker, kind, dmg, chip, knock, popY, hitStun) {
-    const isBlocked = victim.blocking && victim.state === 'idle' && victim.onGround && !(kind === 'lowkick' && !victim.crouch);
-    const actualDmg = isBlocked ? chip : dmg;
-    victim.hp = Math.max(0, victim.hp - actualDmg);
-    victim.superMeter = Math.min(100, victim.superMeter + (isBlocked ? 10 : 8));
-    victim.wallBounced = false;
-    victim.bounceLeft = 1;
-
-    // Momentum-conserving physics impulse scaled by mass ratio
-    const atkMass = attacker?.cfg.mass || 75;
-    const vicMass = victim.cfg.mass || 75;
-    const massRatio = THREE.MathUtils.clamp(atkMass / vicMass, 0.78, 1.25);
-    const knockSign = attacker ? Math.sign(victim.pos.x - attacker.pos.x) || 1 : 1;
-    const kScale = isBlocked ? 0.45 : 1.0;
-
-    victim.vel.x = knockSign * knock * kScale * massRatio;
-    victim.body.velocity.x = victim.vel.x;
-    if (attacker && !isBlocked) {
-      // Conservation of momentum recoil on attacker
-      attacker.vel.x -= knockSign * knock * 0.14;
-      attacker.body.velocity.x = attacker.vel.x;
-    }
-
-    victim.leanZ = -knockSign * (isBlocked ? 0.08 : 0.24);
-    victim.squashY = isBlocked ? 0.94 : 0.89;
-
-    if (!isBlocked && popY > 0) {
-      victim.vel.y = Math.max(victim.vel.y, popY * massRatio);
-      victim.body.velocity.y = victim.vel.y;
-      victim.onGround = false;
-    }
-
-    let wallSlam = false;
-    if (!isBlocked && (victim.pos.x <= ARENA.minX + 0.16 || victim.pos.x >= ARENA.maxX - 0.16)) {
-      wallSlam = this._triggerWallSlam(victim, knockSign);
-    }
-
-    const specY = MOVES[kind]?.hitY || 1.2;
-    const impact = new THREE.Vector3(victim.pos.x, victim.pos.y + (victim.crouch ? 0.65 : specY), ARENA.laneZ);
-    const impactColor = isBlocked ? 0x38bdf8 : kind === 'special' ? attacker?.cfg.auraColor || 0xf59e0b : 0xfde047;
-    this._spawnSparks(impact, impactColor, isBlocked ? 10 : 22);
-
-    if (victim.hp <= 0) {
-      victim.state = 'ko';
-      victim.hitStun = 99;
-      victim.vel.y = Math.max(victim.vel.y, 2.8);
-      victim.body.velocity.y = victim.vel.y;
-      victim.onGround = false;
-      this.koSlowTimer = 0.90;
-      this._playClip(victim, 'KO', 0.06);
-      sound.playKO(victim.charId, impact, victim.slot);
-      this.hitstop = 0.11;
-      this.shakeAmt = 0.30;
-    } else if (isBlocked) {
-      sound.playBlock(victim.charId, impact, victim.slot);
-      this.hitstop = 0.03;
-      this.shakeAmt = 0.04;
+    // Camera Scroll Tracking (Contra forward push + Boss Arena lock)
+    if (this.gameMode === 'campaign') {
+      if (this.bossLocked) {
+        this.targetCamX = Math.max(0, 5240 - (this.vw - 960) * 0.45);
+      } else {
+        let leadX = 0;
+        for (const f of this.fighters) {
+          if (f && f.alive) leadX = Math.max(leadX, f.x);
+        }
+        const desired = clamp(leadX - this.vw * 0.42, this.camX, this.worldWidth - this.vw);
+        this.targetCamX = desired;
+        if (leadX > 5220) {
+          this.bossLocked = true;
+          this.showBanner('WARNING: MECHA-DATM CORE!', 1.8);
+          sound.playBossAlert();
+        }
+      }
+      this.camX += (this.targetCamX - this.camX) * Math.min(1, dt * 8);
     } else {
-      victim.state = 'hit';
-      victim.stateTime = 0;
-      victim.hitStun = hitStun;
-      this._playClip(victim, 'Hit', 0.05);
-      if (kind === 'special') sound.playSpecialHit(victim.charId, impact, victim.slot);
-      else if (kind === 'uppercut') sound.playUppercutHit(victim.charId, impact, victim.slot);
-      else if (kind === 'kick' || kind === 'lowkick' || kind === 'jumpkick') {
-        sound.playKickHit(victim.charId, impact, victim.slot);
-      } else sound.playPunchHit(victim.charId, impact, victim.slot);
-      this.hitstop = kind === 'special' ? 0.085 : 0.045;
-      this.shakeAmt = kind === 'special' ? 0.25 : 0.10;
+      // Duel centered nicely around 1280 stage
+      const midX = f1 && f2 ? (f1.x + f2.x) * 0.5 : 640;
+      const maxScroll = Math.max(0, 1280 - this.vw);
+      this.camX = clamp(midX - this.vw * 0.5, 0, maxScroll);
     }
 
-    return { blocked: isBlocked, wallSlam };
+    // Periodically fly weapon drones during 1v1 Duel
+    if (this.gameMode === 'duel' && (this.mode === 'solo' || this.mySlot === 1)) {
+      this._duelDroneTimer -= dt;
+      if (this._duelDroneTimer <= 0) {
+        this._duelDroneTimer = 9.0;
+        if (this.enemies.length < 2) {
+          const fromLeft = Math.random() < 0.5;
+          const badge = CAPSULE_ROTATION[this.capsuleIdx++ % 4];
+          this.enemies.push({
+            id: this.nextEntityId++,
+            kind: 'drone',
+            x: fromLeft ? 40 : 1240,
+            y: 120,
+            renderX: fromLeft ? 40 : 1240,
+            renderY: 120,
+            vx: fromLeft ? 150 : -150,
+            vy: 0,
+            hp: 18,
+            facing: fromLeft ? 1 : -1,
+            aimAngle: 0,
+            dropBadge: badge,
+            flashTimer: 0,
+            onGround: false,
+            fireCooldown: 99,
+          });
+        }
+      }
+    }
+
+    // Step Pickups, Enemies, Boss & Bullets
+    this._stepPickups(dt);
+    this._stepEnemiesAndBoss(dt);
+    this._stepBulletsAndEffects(dt);
+
+    // Co-op host authoritative state sync (~15 Hz)
+    if (this.gameMode === 'campaign' && this.mode === 'wifi' && this.mySlot === 1) {
+      this._coopSyncAcc += dt;
+      if (this._coopSyncAcc >= 0.065) {
+        this._coopSyncAcc = 0;
+        this.net.send({
+          type: 'coop_sync',
+          score: this.score,
+          bossLocked: this.bossLocked,
+          bridges: this.structures.platforms.filter((p) => p.kind === 'bridge').map((p) => (p.destroyed ? 1 : 0)),
+          boss: this.boss ? {
+            hp: this.boss.hp,
+            alive: this.boss.alive,
+            shieldOpen: this.boss.shieldOpen,
+            pods: this.boss.pods.map((p) => p.hp),
+          } : null,
+          enemies: this.enemies
+            .filter((e) => e.x >= this.camX - 180 && e.x <= this.camX + this.vw + 260)
+            .map((e) => ({
+              id: e.id,
+              kind: e.kind,
+              x: Math.round(e.x),
+              y: Math.round(e.y),
+              hp: e.hp,
+              facing: e.facing,
+              aimAngle: Number((e.aimAngle || 0).toFixed(2)),
+              dropBadge: e.dropBadge,
+            })),
+        });
+      }
+    }
+
+    this._updateHud();
   }
 
-  _checkAttackHit(attacker, defender) {
-    if (!attacker.attackType || attacker.attackDidHit) return;
-    const spec = MOVES[attacker.attackType];
-    if (!spec || attacker.stateTime < spec.hitStart || attacker.stateTime > spec.hitEnd) return;
+  _stepFighter(f, inp, dt) {
+    if (!f) return;
+    f.prevX = f.x;
+    f.prevY = f.y;
 
-    const maxRange = attacker.attackType === 'kick' ? attacker.cfg.kickRange : spec.range;
-    const dx = defender.pos.x - attacker.pos.x;
-    const dist = Math.abs(dx);
-    const dy = Math.abs(defender.pos.y - attacker.pos.y);
-    if (dist > maxRange || dy > 1.35) return;
+    if (!f.alive) {
+      if (this.gameMode === 'campaign' && f.lives > 0) {
+        f.respawnTimer -= dt;
+        if (f.respawnTimer <= 0) {
+          f.alive = true;
+          f.hp = f.maxHp;
+          f.invuln = 2.4;
+          f.weapon = 'N';
+          f.rapidFire = false;
+          f.x = clamp(this.camX + 160, 40, this.worldWidth - 100);
+          f.y = 140;
+          f.vx = 0;
+          f.vy = 0;
+          f.spinJump = true;
+        }
+      }
+      return;
+    }
 
-    const facingSign = attacker.yaw >= 0 ? 1 : -1;
-    if (dx * facingSign < -0.18) return;
+    if (f.invuln > 0) f.invuln = Math.max(0, f.invuln - dt);
+    if (f.muzzleFlash > 0) f.muzzleFlash = Math.max(0, f.muzzleFlash - dt);
+    if (f.overdriveTimer > 0) f.overdriveTimer = Math.max(0, f.overdriveTimer - dt);
+    if (f.shieldTimer > 0) {
+      f.shieldTimer -= dt;
+      if (f.shieldTimer <= 0) f.shielded = false;
+    }
+    if (f.dropThroughTimer > 0) f.dropThroughTimer = Math.max(0, f.dropThroughTimer - dt);
+    if (f.fireCooldown > 0) f.fireCooldown = Math.max(0, f.fireCooldown - dt);
 
-    if (spec.highOnly && defender.crouch && defender.onGround) return;
-    if (spec.lowOnly && defender.pos.y > 0.35) return;
+    // Super passive recharge
+    f.superMeter = Math.min(100, f.superMeter + dt * 3.5);
 
-    attacker.attackDidHit = true;
-    const dmg = this._getMoveDamage(attacker, attacker.attackType);
+    const mx = inp.aimLock ? 0 : (Math.abs(inp.moveX) > 0.14 ? inp.moveX : 0);
+    if (Math.abs(inp.moveX) > 0.25) f.facing = inp.moveX > 0 ? 1 : -1;
 
+    // 8-Way Contra Aiming
+    let ax = Math.abs(inp.moveX) > 0.25 ? Math.sign(inp.moveX) : f.facing;
+    let ay = 0;
+    if (inp.aimUp) {
+      ay = -1;
+      if (Math.abs(inp.moveX) < 0.25) ax = 0;
+    } else if (inp.crouch && !f.onGround) {
+      ay = 1;
+      if (Math.abs(inp.moveX) < 0.25) ax = 0;
+    }
+    if (ax === 0 && ay === 0) ax = f.facing;
+    const al = Math.hypot(ax, ay) || 1;
+    f.aimX = ax / al;
+    f.aimY = ay / al;
+
+    // Prone when holding Down on ground without locking aim up
+    f.prone = Boolean(inp.crouch && f.onGround && !inp.aimUp);
+
+    // Horizontal Velocity
+    const targetVx = f.prone ? 0 : mx * f.cfg.speed;
+    f.vx += (targetVx - f.vx) * Math.min(1, dt * 16);
+
+    // Dash burst
+    if (inp.dashDir && f.onGround && !f.prone) {
+      f.vx = inp.dashDir * f.cfg.speed * 1.9;
+      this._spawnParticles(f.x, f.y - 4, '#cbd5e1', 5, 130);
+    }
+
+    // Jump & Drop-Through One-Way Platform
+    if (f.onGround) f.coyoteTimer = 0.1;
+    else f.coyoteTimer = Math.max(0, f.coyoteTimer - dt);
+
+    if (inp.jump) {
+      const standingOnOneway = this.structures.platforms.some((p) => !p.destroyed && p.kind === 'oneway' && Math.abs(f.y - p.y) < 6 && f.x >= p.x && f.x <= p.x + p.w);
+      if (inp.crouch && f.onGround && standingOnOneway) {
+        f.dropThroughTimer = 0.22;
+        f.onGround = false;
+        f.vy = 90;
+        f.prone = false;
+      } else if (f.coyoteTimer > 0) {
+        f.vy = f.cfg.jumpVel;
+        f.onGround = false;
+        f.coyoteTimer = 0;
+        f.prone = false;
+        f.spinJump = true;
+        sound.playJump(0, `p${f.slot}`);
+      }
+    }
+
+    // Integrate Gravity & Move
+    f.vy = Math.min(920, f.vy + GRAVITY * dt);
+    const prevY = f.y;
+    f.x += f.vx * dt;
+    f.y += f.vy * dt;
+
+    // Platform Collision Resolution
+    let grounded = false;
+    if (f.vy >= 0) {
+      for (const p of this.structures.platforms) {
+        if (p.destroyed) continue;
+        if (p.kind === 'oneway' && f.dropThroughTimer > 0) continue;
+        if (f.x + 12 >= p.x && f.x - 12 <= p.x + p.w) {
+          if (prevY <= p.y + 8 && f.y >= p.y) {
+            if (!f.onGround && f.vy > 220) {
+              sound.playLand(0, f.vy / 120, surfaceAtWorldX(f.x), f.charId, `p${f.slot}`);
+              this._spawnParticles(f.x, p.y, '#cbd5e1', 5, 110);
+            }
+            f.y = p.y;
+            f.vy = 0;
+            f.spinJump = false;
+            grounded = true;
+            break;
+          }
+        }
+      }
+    }
+    f.onGround = grounded;
+
+    // Clamp inside Arena or Camera Bounds
+    const minX = this.gameMode === 'campaign' ? this.camX + 20 : 28;
+    const maxX = this.gameMode === 'campaign'
+      ? Math.min(this.worldWidth - 28, this.bossLocked ? this.camX + this.vw - 24 : this.camX + this.vw - 18)
+      : 1252;
+    f.x = clamp(f.x, minX, maxX);
+
+    // Chasm Fall-Out check
+    if (f.y > VIRTUAL_H + 55) {
+      if (this.gameMode === 'campaign') {
+        this._hurtCampaignFighter(f, 99, true);
+      } else {
+        f.y = GROUND_Y;
+        f.vy = 0;
+      }
+    }
+
+    // Footsteps & Anim phase
+    if (f.onGround && Math.abs(f.vx) > 35) {
+      f.animPhase += dt * (Math.abs(f.vx) / 210);
+      f.dustAcc += dt;
+      if (f.dustAcc > 0.22) {
+        f.dustAcc = 0;
+        sound.playFootstep(f.charId, 0, true, `p${f.slot}`, surfaceAtWorldX(f.x));
+      }
+    }
+
+    // Shooting & Shadow Overdrive
+    if ((inp.fireHeld || inp.fireEdge) && f.fireCooldown <= 0) {
+      const w = WEAPONS[f.weapon] || WEAPONS.N;
+      const rapidMult = (f.rapidFire ? 0.72 : 1.0) / f.cfg.rateMult;
+      f.fireCooldown = w.cooldown * rapidMult;
+      this._spawnWeaponVolley(f, f.weapon, f.aimX, f.aimY, f.x, f.y, false);
+    }
+
+    if (inp.special) {
+      this._triggerOverdrive(f, false);
+    }
+  }
+
+  _stepRemoteFighter(f, dt) {
+    f.prevX = f.x;
+    f.prevY = f.y;
+    f.x += (f.remoteTargetX - f.x) * Math.min(1, dt * 18);
+    f.y += (f.remoteTargetY - f.y) * Math.min(1, dt * 18);
+    if (f.onGround && Math.abs(f.vx) > 35) {
+      f.animPhase += dt * (Math.abs(f.vx) / 210);
+    }
+    if (f.muzzleFlash > 0) f.muzzleFlash = Math.max(0, f.muzzleFlash - dt);
+    if (f.overdriveTimer > 0) f.overdriveTimer = Math.max(0, f.overdriveTimer - dt);
+    if (f.invuln > 0) f.invuln = Math.max(0, f.invuln - dt);
+  }
+
+  _computeDuelAiInput(ai, target, dt) {
+    if (!ai || !target || !ai.alive || this.roundPhase !== 'fight') {
+      return { moveX: 0, aimUp: false, crouch: false, jump: false, fireHeld: false, special: false };
+    }
+    this._aiDecisionTimer -= dt;
+    const dx = target.x - ai.x;
+    const dy = (target.y - 24) - (ai.y - 24);
+    const dist = Math.hypot(dx, dy) || 1;
+    const pace = this.aiDifficulty === 'hard' ? 1.0 : this.aiDifficulty === 'easy' ? 0.58 : 0.82;
+
+    if (this._aiDecisionTimer <= 0) {
+      this._aiDecisionTimer = this.aiDifficulty === 'hard' ? 0.14 : 0.24;
+      let moveX = 0;
+      let jump = false;
+      let crouch = false;
+
+      // Chase nearby weapon pickup!
+      const cap = this.pickups[0];
+      if (cap && Math.abs(cap.x - ai.x) < 280) {
+        moveX = cap.x > ai.x ? 1 : -1;
+        if (cap.y < ai.y - 40 && Math.random() < 0.45) jump = true;
+      } else {
+        const idealDist = ai.weapon === 'S' ? 210 : 340;
+        if (Math.abs(dx) > idealDist + 55) moveX = dx > 0 ? 1 : -1;
+        else if (Math.abs(dx) < idealDist - 70) moveX = dx > 0 ? -1 : 1;
+        else if (Math.random() < 0.35) moveX = Math.random() < 0.5 ? -0.7 : 0.7;
+
+        // Jump over incoming bullets or up onto catwalks
+        const threat = this.bullets.some((b) => b.active && b.owner === 'p1' && Math.abs(b.x - ai.x) < 120 && Math.abs(b.y - (ai.y - 24)) < 28);
+        if (threat) {
+          if (Math.random() < 0.52) jump = true;
+          else crouch = true;
+        } else if (dy < -75 && Math.random() < 0.4) {
+          jump = true;
+        }
+      }
+
+      // Snap 8-direction aim vector cleanly toward player
+      const nx = dx / dist;
+      const ny = dy / dist;
+      this._aiIntent = {
+        moveX: moveX * pace,
+        jump,
+        crouch,
+        aimUp: ny < -0.35,
+        shoot: Math.random() < (this.aiDifficulty === 'easy' ? 0.55 : 0.88),
+        special: ai.superMeter >= 55 && Math.abs(dx) < 420 && Math.random() < (this.aiDifficulty === 'hard' ? 0.32 : 0.14),
+      };
+    }
+
+    return {
+      moveX: this._aiIntent.moveX,
+      aimUp: this._aiIntent.aimUp,
+      crouch: this._aiIntent.crouch,
+      aimLock: false,
+      jump: this._aiIntent.jump && Math.random() < 0.45,
+      fireHeld: this._aiIntent.shoot,
+      fireEdge: false,
+      special: this._aiIntent.special,
+    };
+  }
+
+  _stepPickups(dt) {
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.pickups.splice(i, 1);
+        continue;
+      }
+
+      if (!p.onGround) {
+        const prevY = p.y;
+        p.vy = Math.min(340, p.vy + 290 * dt);
+        p.y += p.vy * dt;
+        for (const pl of this.structures.platforms) {
+          if (pl.destroyed) continue;
+          if (p.x >= pl.x && p.x <= pl.x + pl.w && prevY <= pl.y + 8 && p.y >= pl.y) {
+            p.y = pl.y;
+            p.vy = 0;
+            p.onGround = true;
+            break;
+          }
+        }
+      }
+
+      // Check hero collection
+      for (const f of this.fighters) {
+        if (!f || !f.alive) continue;
+        if (Math.abs(f.x - p.x) < 28 && Math.abs((f.y - 20) - (p.y - 16)) < 32) {
+          this._applyPickup(f, p);
+          this.pickups.splice(i, 1);
+          break;
+        }
+      }
+    }
+  }
+
+  _applyPickup(f, p) {
+    const b = p.badge;
+    if (b === 'R') {
+      f.rapidFire = true;
+      this.showToast(`${f.cfg.name}: RAPID FIRE!`, 1.4);
+    } else if (b === 'B') {
+      f.shielded = true;
+      f.shieldTimer = 9.0;
+      this.showToast(`${f.cfg.name}: BARRIER SHIELD!`, 1.4);
+    } else if (WEAPONS[b]) {
+      f.weapon = b;
+      this.showToast(`${f.cfg.name}: ${(WEAPON_META[b] || WEAPON_META.N).name}!`, 1.5);
+    }
+    this.score += 500;
+    const pan = clamp(((p.x - this.camX) / this.vw - 0.5) * 2, -1, 1);
+    sound.playPickup(b, pan);
     if (this.mode === 'wifi') {
-      this.net.send({
-        type: 'hit_attempt',
-        targetSlot: defender.slot,
-        seq: attacker.attackSeq,
-        attackType: attacker.attackType,
-        dmg,
-        chip: spec.chip,
-        knock: spec.knock,
-        popY: spec.popY || 0,
-        hitStun: spec.hitStun,
-      });
-      return;
-    }
-
-    if (defender.attackType && MOVES[defender.attackType] && !defender.attackDidHit && defender.stateTime >= MOVES[defender.attackType].hitStart * 0.6) {
-      defender.attackDidHit = true;
-      attacker.vel.x = -facingSign * 4.2;
-      defender.vel.x = facingSign * 4.2;
-      attacker.body.velocity.x = attacker.vel.x;
-      defender.body.velocity.x = defender.vel.x;
-      attacker.superMeter = Math.min(100, attacker.superMeter + 8);
-      defender.superMeter = Math.min(100, defender.superMeter + 8);
-      const mx = (attacker.pos.x + defender.pos.x) * 0.5;
-      this._spawnSparks(new THREE.Vector3(mx, 1.25, ARENA.laneZ), 0xfef08a, 24);
-      sound.playClash({ x: mx, y: 1.25, z: ARENA.laneZ });
-      this.showBanner('CLASH!', 0.7);
-      return;
-    }
-
-    const res = this._applyDamageLocal(defender, attacker, attacker.attackType, dmg, spec.chip, spec.knock, spec.popY || 0, spec.hitStun);
-    attacker.superMeter = Math.min(100, attacker.superMeter + (spec.superGain || 8));
-    if (!res.blocked) {
-      attacker.comboCount += 1;
-      attacker.comboResetTimer = 1.4;
-      if (attacker.comboCount >= 2) sound.playCombo(attacker.comboCount, { x: attacker.pos.x, y: 1.4, z: ARENA.laneZ });
-    } else {
-      attacker.comboCount = 0;
-    }
-
-    if (defender.hp <= 0) {
-      this._triggerRoundKO(attacker.slot);
+      this.net.send({ type: 'pickup_take', id: p.id });
     }
   }
 
-  _triggerRoundKO(winnerSlot, reason = 'K.O.!') {
+  _stepEnemiesAndBoss(dt) {
+    const living = this.fighters.filter((f) => f && f.alive);
+    const isAuth = this.mode === 'solo' || this.mySlot === 1;
+
+    // Campaign wave reinforcement near camera edge
+    if (isAuth && this.gameMode === 'campaign' && !this.bossLocked && this.camX > 180) {
+      if (this.physicsStepsTotal % 165 === 0 && this.enemies.length < 11) {
+        const sx = clamp(this.camX + this.vw + 35, 320, 5080);
+        this.enemies.push({
+          id: this.nextEntityId++,
+          kind: 'runner',
+          x: sx,
+          y: GROUND_Y,
+          renderX: sx,
+          renderY: GROUND_Y,
+          vx: -130,
+          vy: 0,
+          hp: 22,
+          facing: -1,
+          aimAngle: Math.PI,
+          flashTimer: 0,
+          onGround: true,
+          fireCooldown: 1.2,
+        });
+      }
+    }
+
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (e.flashTimer > 0) e.flashTimer = Math.max(0, e.flashTimer - dt);
+
+      // Find nearest living hero
+      let target = living[0] || this.fighters[0];
+      let bestD = Infinity;
+      for (const f of living) {
+        const d = Math.hypot(f.x - e.x, f.y - e.y);
+        if (d < bestD) {
+          bestD = d;
+          target = f;
+        }
+      }
+
+      const activeOnScreen = e.x >= this.camX - 160 && e.x <= this.camX + this.vw + 220;
+
+      if (e.kind === 'drone') {
+        e.x += (e.vx || 130) * dt;
+        e.y += Math.sin(this._simTime * 5 + e.id) * 45 * dt;
+        if (this.gameMode === 'duel' && (e.x < -60 || e.x > 1340)) {
+          this.enemies.splice(i, 1);
+          continue;
+        }
+      } else if (activeOnScreen && isAuth) {
+        const dx = target ? target.x - e.x : -100;
+        const dy = target ? (target.y - 22) - (e.y - 24) : 0;
+        e.facing = dx >= 0 ? 1 : -1;
+        e.aimAngle = Math.atan2(dy, dx);
+        e.aimLocalAngle = Math.atan2(dy, Math.abs(dx));
+
+        if (e.kind === 'runner') {
+          e.vx = dx > 40 ? 115 : dx < -40 ? -115 : 0;
+          e.vy = Math.min(820, (e.vy || 0) + GRAVITY * dt);
+          const prevY = e.y;
+          e.x += e.vx * dt;
+          e.y += e.vy * dt;
+          e.onGround = false;
+          for (const pl of this.structures.platforms) {
+            if (pl.destroyed) continue;
+            if (e.x >= pl.x && e.x <= pl.x + pl.w && prevY <= pl.y + 8 && e.y >= pl.y) {
+              e.y = pl.y;
+              e.vy = 0;
+              e.onGround = true;
+              break;
+            }
+          }
+          if (e.y > VIRTUAL_H + 50) {
+            this.enemies.splice(i, 1);
+            continue;
+          }
+        }
+
+        // Enemy fire
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0 && target && Math.abs(dx) < this.vw * 0.65) {
+          e.fireCooldown = e.kind === 'turret' ? 1.55 : e.kind === 'heavy' ? 1.35 : 2.1;
+          const sp = e.kind === 'turret' ? 280 : 250;
+          this._allocBullet({
+            owner: 'enemy',
+            weapon: 'ENEMY',
+            x: e.x + Math.cos(e.aimAngle) * 18,
+            y: e.y - (e.kind === 'turret' ? 18 : 28) + Math.sin(e.aimAngle) * 18,
+            vx: Math.cos(e.aimAngle) * sp,
+            vy: Math.sin(e.aimAngle) * sp,
+            dmg: 1,
+            color: '#ef4444',
+            life: 2.8,
+          });
+        }
+
+        // Body collision hurt hero in Campaign
+        if (this.gameMode === 'campaign' && target && target.invuln <= 0 && !target.shielded) {
+          if (Math.abs(target.x - e.x) < 22 && Math.abs((target.y - 20) - (e.y - 20)) < 30) {
+            this._hurtCampaignFighter(target, 1, false);
+          }
+        }
+      }
+
+      if (this.gameMode === 'campaign' && e.x < this.camX - 240) {
+        this.enemies.splice(i, 1);
+      }
+    }
+
+    // Step Mecha-DATM Boss (Sector 4)
+    if (this.boss && this.boss.alive && this.bossLocked) {
+      const b = this.boss;
+      if (b.flashTimer > 0) b.flashTimer = Math.max(0, b.flashTimer - dt);
+      b.phaseTimer += dt;
+      // Core opens and closes armor shield in a clear rhythm
+      b.shieldOpen = (b.phaseTimer % 6.2) < 4.0;
+
+      if (isAuth) {
+        const target = living[0] || this.fighters[0];
+        for (const pod of b.pods) {
+          if (pod.flash > 0) pod.flash = Math.max(0, pod.flash - dt);
+          if (pod.hp <= 0) continue;
+          const px = b.x + pod.ox;
+          const py = b.y + pod.oy;
+          pod.angle = target ? Math.atan2((target.y - 24) - py, target.x - px) : Math.PI;
+          pod.cd -= dt;
+          if (pod.cd <= 0 && target) {
+            pod.cd = 1.65;
+            this._allocBullet({
+              owner: 'enemy',
+              weapon: 'ENEMY',
+              x: px + Math.cos(pod.angle) * 24,
+              y: py + Math.sin(pod.angle) * 24,
+              vx: Math.cos(pod.angle) * 290,
+              vy: Math.sin(pod.angle) * 290,
+              dmg: 1,
+              life: 3.2,
+            });
+          }
+        }
+
+        // Core Spread Barrage
+        b.coreFireCooldown -= dt;
+        if (b.coreFireCooldown <= 0 && b.shieldOpen) {
+          b.coreFireCooldown = b.hp < b.maxHp * 0.45 ? 1.55 : 2.15;
+          const cx = b.x;
+          const cy = b.y - 108;
+          for (let k = -2; k <= 2; k++) {
+            const ang = Math.PI + k * 0.22;
+            this._allocBullet({
+              owner: 'enemy',
+              weapon: 'ENEMY',
+              x: cx - 22,
+              y: cy,
+              vx: Math.cos(ang) * 270,
+              vy: Math.sin(ang) * 270,
+              dmg: 1,
+              life: 3.2,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  _stepBulletsAndEffects(dt) {
+    const isAuth = this.mode === 'solo' || this.mySlot === 1;
+
+    for (let i = 0; i < this.bullets.length; i++) {
+      const b = this.bullets[i];
+      if (!b.active) continue;
+      b.age += dt;
+      b.life -= dt;
+      if (b.life <= 0 || b.x < this.camX - 120 || b.x > this.camX + this.vw + 140 || b.y < -60 || b.y > VIRTUAL_H + 60) {
+        b.active = false;
+        continue;
+      }
+
+      if (b.spiral) {
+        const wave = Math.sin(b.age * 28) * 145;
+        const px = -b.baseVy / 520;
+        const py = b.baseVx / 520;
+        b.x += (b.vx + px * wave) * dt;
+        b.y += (b.vy + py * wave) * dt;
+      } else {
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+      }
+
+      // Enemy bullets hitting players
+      if (b.owner === 'enemy') {
+        for (const f of this.fighters) {
+          if (!f || !f.alive || f.invuln > 0) continue;
+          const topY = f.prone ? f.y - 20 : f.y - 50;
+          if (Math.abs(b.x - f.x) < 16 && b.y >= topY && b.y <= f.y) {
+            b.active = false;
+            if (!f.shielded) {
+              if (this.gameMode === 'campaign') this._hurtCampaignFighter(f, 1, false);
+              else this._hurtDuelFighter(f, 18);
+            } else {
+              sound.playHitArmor(0, `p${f.slot}`);
+              this._spawnParticles(b.x, b.y, '#c084fc', 6, 160);
+            }
+            break;
+          }
+        }
+        continue;
+      }
+
+      // Player bullet hitting Props
+      for (const pr of this.structures.props) {
+        if (pr.broken) continue;
+        if (Math.abs(b.x - pr.x) < 20 && b.y >= pr.y - 34 && b.y <= pr.y) {
+          pr.broken = true;
+          this._spawnExplosion(pr.x, pr.y - 16, 28);
+          this.score += 150;
+          if (isAuth && pr.kind === 'crate') {
+            const id = this._spawnPickup(pr.x, pr.y - 34);
+            if (this.mode === 'wifi') {
+              const spawned = this.pickups.find((pk) => pk.id === id);
+              this.net.send({ type: 'pickup_spawn', id, x: pr.x, y: pr.y - 34, badge: spawned?.badge || 'S' });
+            }
+          }
+          if (!b.pierce) {
+            b.active = false;
+            break;
+          }
+        }
+      }
+      if (!b.active) continue;
+
+      // Player bullet hitting Enemies
+      let hitSomething = false;
+      for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+        const e = this.enemies[ei];
+        const hitW = e.kind === 'turret' ? 24 : 20;
+        const top = e.kind === 'turret' ? e.y - 38 : e.kind === 'drone' ? e.y - 28 : e.y - 48;
+        if (Math.abs(b.x - e.x) <= hitW && b.y >= top && b.y <= e.y + 4) {
+          hitSomething = true;
+          if (isAuth || this.mySlot === 1) {
+            this._damageCampaignTarget('enemy', e.id, b.dmg, -1, b.x, b.y, b.slot);
+          } else {
+            this.net.send({ type: 'enemy_hit', targetKind: 'enemy', targetId: e.id, dmg: b.dmg, x: b.x, y: b.y });
+            e.flashTimer = 0.08;
+            this._spawnParticles(b.x, b.y, '#fef08a', 5, 160);
+          }
+          if (!b.pierce) {
+            b.active = false;
+            break;
+          }
+        }
+      }
+      if (hitSomething && !b.active) continue;
+
+      // Player bullet hitting Mecha-DATM Boss
+      if (this.boss && this.boss.alive && this.bossLocked) {
+        const boss = this.boss;
+        for (let pi = 0; pi < boss.pods.length; pi++) {
+          const pod = boss.pods[pi];
+          if (pod.hp <= 0) continue;
+          const px = boss.x + pod.ox;
+          const py = boss.y + pod.oy;
+          if (Math.abs(b.x - px) < 22 && Math.abs(b.y - py) < 18) {
+            if (isAuth) this._damageCampaignTarget('pod', 0, b.dmg, pi, b.x, b.y, b.slot);
+            else this.net.send({ type: 'enemy_hit', targetKind: 'pod', targetId: 0, podIdx: pi, dmg: b.dmg, x: b.x, y: b.y });
+            if (!b.pierce) b.active = false;
+            break;
+          }
+        }
+        if (b.active && Math.abs(b.x - boss.x) < 34 && Math.abs(b.y - (boss.y - 108)) < 34) {
+          if (boss.shieldOpen) {
+            if (isAuth) this._damageCampaignTarget('boss', 0, b.dmg, -1, b.x, b.y, b.slot);
+            else this.net.send({ type: 'enemy_hit', targetKind: 'boss', targetId: 0, dmg: b.dmg, x: b.x, y: b.y });
+          } else {
+            sound.playHitArmor(0.7, 'boss');
+            this._spawnParticles(b.x, b.y, '#94a3b8', 5, 160);
+          }
+          if (!b.pierce) b.active = false;
+        }
+      }
+      if (!b.active) continue;
+
+      // 1v1 Duel PvP Hit Detection (attacker client predicts visually, victim confirms health or AI takes direct hit)
+      if (this.gameMode === 'duel' && this.roundPhase === 'fight') {
+        const victimSlot = b.slot === 1 ? 2 : 1;
+        const v = this.fighters[victimSlot - 1];
+        if (v && v.alive) {
+          const topY = v.prone ? v.y - 20 : v.y - 50;
+          if (Math.abs(b.x - v.x) < 16 && b.y >= topY && b.y <= v.y) {
+            b.active = false;
+            if (this.mode === 'solo') {
+              this._hurtDuelFighter(v, b.dmg, b.slot);
+            } else if (b.slot === this.mySlot) {
+              this.hitSeq += 1;
+              this.net.send({ type: 'hit_attempt', seq: this.hitSeq, dmg: b.dmg });
+              this._spawnParticles(b.x, b.y, '#fde047', 6, 180);
+            }
+          }
+        }
+      }
+    }
+
+    // Update particles & explosions
+    for (let i = 0; i < this.particles.length; i++) {
+      const p = this.particles[i];
+      if (!p.active) continue;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.active = false;
+        continue;
+      }
+      p.vy += 420 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+
+    for (let i = 0; i < this.explosions.length; i++) {
+      const ex = this.explosions[i];
+      if (!ex.active) continue;
+      ex.life -= dt;
+      if (ex.life <= 0) ex.active = false;
+    }
+  }
+
+  _damageCampaignTarget(kind, id, dmg, podIdx, bx, by, attackerSlot = 1) {
+    const att = this.fighters[attackerSlot - 1];
+    if (att) att.superMeter = Math.min(100, att.superMeter + 4);
+
+    if (kind === 'enemy') {
+      const idx = this.enemies.findIndex((e) => e.id === id);
+      if (idx < 0) return;
+      const e = this.enemies[idx];
+      e.hp -= dmg;
+      e.flashTimer = 0.08;
+      this._spawnParticles(bx, by, '#fde047', 5, 160);
+      if (e.hp <= 0) {
+        const expSize = e.kind === 'heavy' || e.kind === 'turret' ? 42 : 30;
+        this._spawnExplosion(e.x, e.y - 20, expSize);
+        this.score += e.kind === 'heavy' ? 450 : e.kind === 'turret' ? 350 : 200;
+        if (att) att.kills += 1;
+        if (e.dropBadge) {
+          const pid = this._spawnPickup(e.x, Math.min(e.y, 175), e.dropBadge);
+          if (this.mode === 'wifi') {
+            this.net.send({ type: 'pickup_spawn', id: pid, x: e.x, y: Math.min(e.y, 175), badge: e.dropBadge });
+          }
+        }
+        this.enemies.splice(idx, 1);
+      } else {
+        sound.playHitArmor(clamp(((e.x - this.camX) / this.vw - 0.5) * 2, -1, 1), 'enemy');
+      }
+      return;
+    }
+
+    if (kind === 'pod' && this.boss && this.boss.pods[podIdx]) {
+      const pod = this.boss.pods[podIdx];
+      pod.hp = Math.max(0, pod.hp - dmg);
+      pod.flash = 0.08;
+      this._spawnParticles(bx, by, '#fde047', 6, 180);
+      if (pod.hp === 0) {
+        this._spawnExplosion(this.boss.x + pod.ox, this.boss.y + pod.oy, 48);
+        this.score += 1000;
+      }
+      return;
+    }
+
+    if (kind === 'boss' && this.boss && this.boss.alive) {
+      this.boss.hp = Math.max(0, this.boss.hp - dmg);
+      this.boss.flashTimer = 0.08;
+      this._spawnParticles(bx, by, '#38bdf8', 7, 210);
+      if (this.boss.hp <= 0) {
+        this.boss.alive = false;
+        this.score += 5000;
+        this.shakeAmt = 18;
+        for (let k = 0; k < 7; k++) {
+          this._spawnExplosion(
+            this.boss.x + (Math.random() - 0.5) * 110,
+            this.boss.y - 40 - Math.random() * 190,
+            55
+          );
+        }
+        this.showBanner('MECHA-DATM DESTROYED!', 2.2);
+        sound.playKO('doom', 0.5, 'boss');
+        setTimeout(() => {
+          if (this.gameState === 'fighting') {
+            this._finishMatch(1, `MISSION CLEAR · SCORE ${this.score.toLocaleString()}`);
+          }
+        }, 1800);
+      }
+    }
+  }
+
+  _hurtCampaignFighter(f, dmg = 1, instantFall = false) {
+    if (!f || !f.alive || (f.invuln > 0 && !instantFall)) return;
+    f.hp = instantFall ? 0 : Math.max(0, f.hp - dmg);
+    f.invuln = 1.4;
+    this.shakeAmt = Math.min(14, this.shakeAmt + 6);
+    sound.playPunchHit(f.charId, 0, `p${f.slot}`);
+    if (f.hp <= 0) {
+      f.lives -= 1;
+      f.alive = false;
+      f.respawnTimer = 1.5;
+      this._spawnExplosion(f.x, Math.min(f.y - 20, GROUND_Y - 16), 36);
+      sound.playKO(f.charId, 0, `p${f.slot}`);
+      // Check if all campaign heroes lost every life
+      const anyoneAliveOrReserves = this.fighters.some((p) => p && (p.alive || p.lives > 0));
+      if (!anyoneAliveOrReserves) {
+        setTimeout(() => {
+          if (this.gameState === 'fighting') {
+            this._finishMatch(0, `GAME OVER · SCORE ${this.score.toLocaleString()}`);
+          }
+        }, 1400);
+      }
+    }
+  }
+
+  _hurtDuelFighter(v, dmg, attackerSlot = 1) {
+    if (!v || !v.alive || v.invuln > 0 || v.shielded || this.roundPhase !== 'fight') return;
+    v.hp = Math.max(0, v.hp - dmg);
+    v.invuln = 0.22;
+    v.superMeter = Math.min(100, v.superMeter + 12);
+    const att = this.fighters[attackerSlot - 1];
+    if (att) att.superMeter = Math.min(100, att.superMeter + 10);
+
+    this.shakeAmt = Math.min(12, this.shakeAmt + 4);
+    this._spawnParticles(v.x, v.y - 24, '#fb7185', 8, 200);
+    sound.playPunchHit(v.charId, clamp(((v.x - this.camX) / this.vw - 0.5) * 2, -1, 1), `p${v.slot}`);
+
+    if (v.hp <= 0) {
+      this._spawnExplosion(v.x, v.y - 24, 42);
+      this._resolveDuelRound(attackerSlot, 'ELIMINATED!');
+    }
+  }
+
+  _resolveDuelRound(winnerSlot, reason = 'ELIMINATED!') {
     if (this.roundPhase !== 'fight') return;
-    this.roundPhase = 'ko_wait';
-    this.phaseTimer = 2.6;
+    this.roundPhase = 'round_over';
+    this.phaseTimer = 2.0;
     if (winnerSlot === 1) this.p1Wins += 1;
     else this.p2Wins += 1;
 
-    this._applyRoundWinnerVisuals(winnerSlot, reason);
+    const loser = this.fighters[winnerSlot === 1 ? 1 : 0];
+    if (loser) {
+      loser.alive = false;
+      sound.playKO(loser.charId, 0, `p${loser.slot}`);
+    }
+    this.showBanner(reason, 1.8);
     if (this.mode === 'wifi' && this.mySlot === 1) {
       this.net.send({
         type: 'round_sync',
-        event: 'round_over',
-        round: this.round,
+        phase: 'round_over',
+        banner: reason,
         p1Wins: this.p1Wins,
         p2Wins: this.p2Wins,
-        timer: Math.ceil(this.roundTimer),
-        winnerSlot,
-        reason,
       });
     }
+    this._updateHud();
   }
 
-  _applyRoundWinnerVisuals(winnerSlot, reason) {
-    const winner = this.fighters[winnerSlot - 1];
-    const loser = this.fighters[winnerSlot === 1 ? 1 : 0];
-    if (winner && winner.hp > 0) {
-      winner.state = 'victory';
-      this._playClip(winner, 'Victory', 0.14);
-    }
-    if (loser && loser.hp <= 0) {
-      loser.state = 'ko';
-      this._playClip(loser, 'KO', 0.08);
-    }
-    this.showBanner(reason, 1.9);
-  }
-
-  _finishMatch(winnerSlot) {
-    this.roundPhase = 'match_over';
+  _finishMatch(winnerSlot, summaryText) {
     this.gameState = 'ended';
-    const winner = this.fighters[winnerSlot - 1];
-    sound.playVictory(winner?.charId || 'naruto', { x: winner?.pos.x || 0, y: 1.3, z: ARENA.laneZ }, winner?.slot);
-    const wName = winner ? winner.cfg.name.toUpperCase() : `PLAYER ${winnerSlot}`;
-    if (this.ui.endBadge) this.ui.endBadge.textContent = `MATCH COMPLETE · ${this.p1Wins} - ${this.p2Wins}`;
-    if (this.ui.endTitle) this.ui.endTitle.textContent = `P${winnerSlot} · ${wName} WINS!`;
-    if (this.ui.endSummary) {
-      this.ui.endSummary.textContent =
-        this.mode === 'wifi'
-          ? 'Both fighters can tap Request Rematch to fight again!'
-          : 'Shadow Fight Victory at the DATM Campus Gate Arena!';
+    this.ui.hud.classList.add('hidden');
+    this.ui.endScreen.classList.remove('hidden');
+
+    if (this.gameMode === 'campaign') {
+      const won = winnerSlot > 0;
+      if (this.ui.endBadge) this.ui.endBadge.textContent = won ? 'MISSION COMPLETE' : 'MISSION FAILED';
+      if (this.ui.endTitle) this.ui.endTitle.textContent = won ? 'DATM SECTOR SECURED!' : 'OUT OF LIVES';
+      if (won) sound.playVictory(this.fighters[0]?.charId || 'naruto', 0, 'p1');
+    } else {
+      const winner = this.fighters[(winnerSlot || 1) - 1] || this.fighters[0];
+      if (this.ui.endBadge) this.ui.endBadge.textContent = '1V1 GUNFIGHT COMPLETE';
+      if (this.ui.endTitle) this.ui.endTitle.textContent = `${winner.cfg.name.toUpperCase()} WINS!`;
+      sound.playVictory(winner.charId, 0, `p${winner.slot}`);
     }
+    if (this.ui.endSummary) this.ui.endSummary.textContent = summaryText || '';
     if (this.ui.btnPlayAgain) {
       this.ui.btnPlayAgain.disabled = false;
-      this.ui.btnPlayAgain.textContent = this.mode === 'wifi' ? 'Request Rematch' : 'Rematch';
+      this.ui.btnPlayAgain.textContent = 'Play Again';
     }
-    this.ui.endScreen.classList.remove('hidden');
-  }
-
-  // -------------------------------------------------------------------------
-  // Tactical Shadow Fight AI
-  // -------------------------------------------------------------------------
-  _getAiInput(dt, ai, player) {
-    this._aiDecisionTimer -= dt;
-    const dx = player.pos.x - ai.pos.x;
-    const dist = Math.abs(dx);
-    const dir = Math.sign(dx) || -1;
-
-    const out = {
-      moveX: this._aiIntent.moveX,
-      crouch: this._aiIntent.crouch,
-      blocking: this._aiIntent.blocking,
-      punch: false,
-      kick: false,
-      special: false,
-      jump: false,
-      dashDir: 0,
-    };
-
-    if (this._aiDecisionTimer > 0) return out;
-    const diffCfg =
-      this.aiDifficulty === 'hard'
-        ? { react: 0.14, guardProb: 0.65, aggro: 0.72 }
-        : this.aiDifficulty === 'easy'
-        ? { react: 0.34, guardProb: 0.25, aggro: 0.35 }
-        : { react: 0.22, guardProb: 0.45, aggro: 0.52 };
-
-    this._aiDecisionTimer = diffCfg.react + Math.random() * 0.12;
-    this._aiIntent.crouch = false;
-    this._aiIntent.blocking = false;
-
-    const playerAtk = player.attackType;
-    if (playerAtk && dist < 2.25 && Math.random() < diffCfg.guardProb) {
-      if (playerAtk === 'punch' && Math.random() < 0.45) {
-        this._aiIntent.crouch = true;
-        out.crouch = true;
-        if (Math.random() < 0.55) out.kick = true;
-      } else {
-        this._aiIntent.blocking = true;
-        out.blocking = true;
-      }
-      this._aiIntent.moveX = 0;
-      return out;
-    }
-
-    if (dist > 3.1 && Math.random() < 0.38) {
-      out.dashDir = dir;
-    } else if (dist > 1.75) {
-      this._aiIntent.moveX = dir;
-      out.moveX = dir;
-      if (dist < 2.6 && Math.random() < 0.18) {
-        out.jump = true;
-      }
-    } else if (!ai.onGround && dist < 2.0 && Math.random() < 0.65) {
-      out.kick = true;
-    } else if (dist <= 2.1 && ai.superMeter >= 50 && Math.random() < diffCfg.aggro * 0.55) {
-      out.special = true;
-    } else if (dist <= 1.7 && Math.random() < diffCfg.aggro) {
-      const r = Math.random();
-      if (r < 0.32) out.punch = true;
-      else if (r < 0.58) out.kick = true;
-      else if (r < 0.80) {
-        out.crouch = true;
-        out.kick = true;
-      } else {
-        out.crouch = true;
-        out.punch = true;
-      }
-      this._aiIntent.moveX = 0;
-    } else {
-      this._aiIntent.moveX = Math.random() < 0.5 ? -dir : 0;
-      out.moveX = this._aiIntent.moveX;
-    }
-
-    return out;
-  }
-
-  // -------------------------------------------------------------------------
-  // Fixed 60 Hz Physics Step (Coyote Time, Input Buffer, Surface Traction, Cannon Sync)
-  // -------------------------------------------------------------------------
-  _stepFighterPhysics(fighter, foe, inp, dt) {
-    if (fighter.comboResetTimer > 0) {
-      fighter.comboResetTimer -= dt;
-      if (fighter.comboResetTimer <= 0) fighter.comboCount = 0;
-    }
-    if (fighter.turnTimer > 0) fighter.turnTimer = Math.max(0, fighter.turnTimer - dt);
-
-    // Track buffered discrete inputs so combos & jumps chain smoothly across recovery
-    if (inp.special) fighter.inputBuffer = { action: 'special', crouch: inp.crouch, timer: 0.14 };
-    else if (inp.kick) fighter.inputBuffer = { action: 'kick', crouch: inp.crouch, timer: 0.14 };
-    else if (inp.punch) fighter.inputBuffer = { action: 'punch', crouch: inp.crouch, timer: 0.14 };
-    else if (inp.jump) fighter.inputBuffer = { action: 'jump', crouch: false, timer: 0.12 };
-    else if (inp.dashDir) fighter.inputBuffer = { action: 'dash', dir: inp.dashDir, timer: 0.12 };
-    else if (fighter.inputBuffer) {
-      fighter.inputBuffer.timer -= dt;
-      if (fighter.inputBuffer.timer <= 0) fighter.inputBuffer = null;
-    }
-
-    if ((fighter.state === 'idle' || fighter.state === 'dash') && foe) {
-      const sign = foe.pos.x >= fighter.pos.x ? 1 : -1;
-      const targetYaw = sign * Math.PI * 0.44;
-      let diff = targetYaw - fighter.yaw;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      fighter.yaw += diff * Math.min(1, dt * 15);
-    }
-
-    const canControl = this.roundPhase === 'fight' && fighter.state === 'idle';
-    const facingSign = fighter.yaw >= 0 ? 1 : -1;
-    const surface = surfaceAtX(fighter.pos.x);
-    const surfCfg = SURFACE_PHYSICS[surface] || SURFACE_PHYSICS.concrete;
-    const holdingAway = canControl && inp.moveX * facingSign < -0.35 && foe && Math.abs(foe.pos.x - fighter.pos.x) < 2.9 && Boolean(foe.attackType);
-
-    fighter.crouch = canControl && Boolean(inp.crouch) && fighter.onGround && !inp.blocking;
-    fighter.blocking = canControl && fighter.onGround && (Boolean(inp.blocking) || holdingAway);
-
-    // Coyote grace window while grounded
-    if (fighter.onGround) fighter.coyoteTimer = 0.11;
-    else fighter.coyoteTimer = Math.max(0, fighter.coyoteTimer - dt);
-
-    // Execute buffered or fresh actions when controllable
-    if (canControl) {
-      const buf = fighter.inputBuffer;
-      const wantJump = inp.jump || (buf?.action === 'jump');
-      const wantKick = inp.kick || (buf?.action === 'kick');
-      const wantPunch = inp.punch || (buf?.action === 'punch');
-      const wantSpecial = inp.special || (buf?.action === 'special');
-      const dashDir = inp.dashDir || (buf?.action === 'dash' ? buf.dir : 0);
-      const useCrouch = inp.crouch || Boolean(buf?.crouch);
-
-      if (wantJump && fighter.coyoteTimer > 0 && !fighter.blocking) {
-        fighter.coyoteTimer = 0;
-        fighter.inputBuffer = null;
-        fighter.vel.y = 7.15;
-        fighter.vel.x = inp.moveX * fighter.cfg.moveSpeed * 1.15 + fighter.vel.x * 0.25;
-        fighter.body.velocity.set(fighter.vel.x, fighter.vel.y, 0);
-        fighter.onGround = false;
-        fighter.crouch = false;
-        fighter.squashY = 1.09;
-        this._playClip(fighter, 'Jump', 0.06);
-        sound.playJump(fighter.charId, { x: fighter.pos.x, y: 0.2, z: ARENA.laneZ }, fighter.slot, surface);
-        this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.05, ARENA.laneZ), 0, 6);
-        if (this.mode === 'wifi' && fighter.slot === this.mySlot) {
-          this._sendMyNetState(true, 'jump');
-        }
-      } else if (!fighter.onGround && wantKick) {
-        if (this._startAttack(fighter, 'jumpkick')) fighter.inputBuffer = null;
-      } else if (fighter.onGround && !fighter.blocking) {
-        if (wantSpecial) {
-          if (this._startAttack(fighter, 'special')) fighter.inputBuffer = null;
-        } else if (wantKick) {
-          if (this._startAttack(fighter, useCrouch ? 'lowkick' : 'kick')) fighter.inputBuffer = null;
-        } else if (wantPunch) {
-          if (this._startAttack(fighter, useCrouch ? 'uppercut' : 'punch')) fighter.inputBuffer = null;
-        } else if (dashDir) {
-          fighter.inputBuffer = null;
-          this._startDash(fighter, dashDir);
-        }
-      }
-    }
-
-    // Horizontal surface-aware acceleration / deceleration curves
-    if (fighter.state === 'dash') {
-      fighter.stateTime += dt;
-      fighter.dashTimer -= dt;
-      fighter.vel.x *= Math.exp(-dt * 4.2);
-      fighter.dustAcc += dt;
-      if (fighter.dustAcc > 0.055) {
-        fighter.dustAcc = 0;
-        this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.05, ARENA.laneZ), -Math.sign(fighter.vel.x), 2);
-      }
-      if (fighter.dashTimer <= 0) fighter.state = 'idle';
-    } else if (MOVES[fighter.state]) {
-      fighter.stateTime += dt;
-      const spec = MOVES[fighter.state];
-      if (fighter.onGround) {
-        if (fighter.stateTime < spec.hitStart * 1.15) {
-          const targetLunge = facingSign * spec.lunge * surfCfg.traction;
-          fighter.vel.x += (targetLunge - fighter.vel.x) * Math.min(1, dt * 22);
-        } else {
-          fighter.vel.x *= Math.exp(-dt * 12);
-        }
-      }
-      if (foe) this._checkAttackHit(fighter, foe);
-      if (fighter.stateTime >= spec.total) {
-        fighter.state = 'idle';
-        fighter.attackType = null;
-      }
-    } else if (fighter.state === 'hit') {
-      fighter.hitStun -= dt;
-      const drag = fighter.onGround ? 6.5 : 1.8;
-      fighter.vel.x *= Math.exp(-dt * drag);
-      if (fighter.onGround && Math.abs(fighter.vel.x) > 1.8) {
-        fighter.dustAcc += dt;
-        if (fighter.dustAcc > 0.06) {
-          fighter.dustAcc = 0;
-          this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.05, ARENA.laneZ), 0, 2);
-        }
-      }
-      if (fighter.hitStun <= 0 && fighter.onGround) fighter.state = 'idle';
-    } else if (fighter.state === 'ko' || fighter.state === 'victory') {
-      fighter.vel.x *= Math.exp(-dt * (fighter.onGround ? 5.8 : 1.5));
-    } else if (canControl) {
-      if (fighter.onGround) {
-        const moveInput = (fighter.blocking || fighter.crouch || Math.abs(inp.moveX) < 0.08) ? 0 : inp.moveX;
-        const moveSign = Math.sign(moveInput);
-        if (moveSign !== 0 && fighter.lastMoveSign !== 0 && moveSign !== fighter.lastMoveSign && Math.abs(fighter.vel.x) > 1.6) {
-          fighter.turnTimer = 0.14;
-          sound.playClothRustle(fighter.charId, { x: fighter.pos.x, y: 1.0, z: ARENA.laneZ }, 0.65, fighter.slot);
-        }
-        if (moveSign !== 0) fighter.lastMoveSign = moveSign;
-
-        const targetVx = moveInput * fighter.cfg.moveSpeed * surfCfg.traction;
-        const isReversing = targetVx * fighter.vel.x < -1.1;
-        const rate = isReversing ? surfCfg.accel * 1.45 : Math.abs(targetVx) > 0.1 ? surfCfg.accel : surfCfg.decel;
-        if (isReversing) {
-          this._spawnDust(new THREE.Vector3(fighter.pos.x, 0.05, ARENA.laneZ), -Math.sign(targetVx), 2);
-        }
-        fighter.vel.x += (targetVx - fighter.vel.x) * Math.min(1, dt * rate);
-      } else {
-        fighter.vel.x += (inp.moveX * fighter.cfg.moveSpeed * 0.9 - fighter.vel.x) * Math.min(1, dt * 4.5);
-      }
-    }
-
-    // Drive Cannon-es body velocity & keep Z aligned to 2.5D combat plane
-    const preVy = fighter.body.velocity.y;
-    fighter.body.velocity.x = fighter.vel.x;
-    fighter.body.position.z = ARENA.laneZ;
-    // Asymmetric apex hang feel during jump rise near peak
-    if (!fighter.onGround && Math.abs(fighter.body.velocity.y) < 1.35) {
-      fighter.body.applyForce(new CANNON.Vec3(0, fighter.body.mass * 5.8, 0), fighter.body.position);
-    }
-
-    // Step result will be read after world.step(FIXED_DT) -> store preVy & handle ground check cleanly
-    fighter._preStepVy = preVy;
-  }
-
-  _postStepFighterSync(fighter, dt) {
-    // Sync Three.js position from Cannon-es physics body
-    const bx = THREE.MathUtils.clamp(fighter.body.position.x, ARENA.minX, ARENA.maxX);
-    let by = fighter.body.position.y;
-    if (bx !== fighter.body.position.x) {
-      fighter.body.position.x = bx;
-    }
-
-    const preVy = fighter._preStepVy ?? fighter.vel.y;
-    fighter.vel.set(fighter.body.velocity.x, fighter.body.velocity.y, 0);
-
-    // Mid-flight live wall ricochet on hard knockback
-    if ((fighter.state === 'hit' || fighter.state === 'ko') && !fighter.wallBounced && Math.abs(fighter.vel.x) > 2.2) {
-      if (bx <= ARENA.minX + 0.08 || bx >= ARENA.maxX - 0.08) {
-        this._triggerWallSlam(fighter, Math.sign(bx));
-      }
-    }
-
-    const surface = surfaceAtX(bx);
-
-    // Ground contact & juggle bounce check from Cannon-es vertical position/velocity
-    if (by <= 0.035 && fighter.body.velocity.y <= 0.15) {
-      by = 0;
-      fighter.body.position.y = 0;
-      if (!fighter.onGround && preVy < -2.0) {
-        if ((fighter.state === 'hit' || fighter.state === 'ko') && fighter.bounceLeft > 0 && -preVy > 3.7) {
-          fighter.bounceLeft = 0;
-          by = 0.03;
-          fighter.body.position.y = by;
-          fighter.body.velocity.y = Math.min(3.4, -preVy * 0.35);
-          fighter.body.velocity.x *= 0.72;
-          fighter.vel.set(fighter.body.velocity.x, fighter.body.velocity.y, 0);
-          fighter.onGround = false;
-          fighter.squashY = 0.85;
-          sound.playLand({ x: bx, y: 0.1, z: ARENA.laneZ }, -preVy, surface, fighter.charId, fighter.slot);
-          this._spawnDust(new THREE.Vector3(bx, 0.06, ARENA.laneZ), 0, 9);
-        } else {
-          fighter.body.velocity.y = 0;
-          fighter.vel.y = 0;
-          fighter.onGround = true;
-          fighter.bounceLeft = 1;
-          fighter.squashY = Math.max(0.84, 1.0 - (-preVy * 0.017));
-          this.shakeAmt = Math.max(this.shakeAmt, Math.min(0.065, -preVy * 0.007));
-          sound.playLand({ x: bx, y: 0.05, z: ARENA.laneZ }, -preVy, surface, fighter.charId, fighter.slot);
-          this._spawnDust(new THREE.Vector3(bx, 0.05, ARENA.laneZ), 0, 5);
-        }
-      } else {
-        fighter.body.velocity.y = 0;
-        fighter.vel.y = 0;
-        fighter.onGround = true;
-        fighter.bounceLeft = 1;
-      }
-      if (fighter.onGround && fighter.state === 'jumpkick') {
-        fighter.state = 'idle';
-        fighter.attackType = null;
-      }
-    } else if (by > 0.06) {
-      fighter.onGround = false;
-    }
-
-    fighter.pos.set(bx, by, ARENA.laneZ);
-
-    // Push nearby loose cones/crates smoothly if fighter walks/dashes into them
-    for (const p of this.dynProps) {
-      const dx = p.body.position.x - bx;
-      const dz = p.body.position.z - ARENA.laneZ;
-      if (Math.abs(dx) < 0.62 && Math.abs(dz) < 0.62 && by < 0.6 && Math.abs(fighter.vel.x) > 0.8) {
-        p.body.wakeUp();
-        p.body.applyImpulse(new CANNON.Vec3(fighter.vel.x * 1.4, 0.8, 0), new CANNON.Vec3(0, 0.25, 0));
-      }
-    }
-
-    // Damped spring squash & stretch + dynamic tilt
-    const sqForce = (1.0 - fighter.squashY) * 210 - fighter.squashVel * 16;
-    fighter.squashVel += sqForce * dt;
-    fighter.squashY = THREE.MathUtils.clamp(fighter.squashY + fighter.squashVel * dt, 0.82, 1.15);
-    const invXZ = 1.0 / Math.sqrt(fighter.squashY);
-
-    let targetLean = 0;
-    if (fighter.state === 'dash') targetLean = -Math.sign(fighter.vel.x) * 0.14;
-    else if (fighter.state === 'hit') targetLean = Math.sign(fighter.vel.x) * 0.18;
-    else if (fighter.turnTimer > 0) targetLean = Math.sign(fighter.vel.x) * 0.10;
-    else if (fighter.state === 'idle' && Math.abs(fighter.vel.x) > 1.2) targetLean = -Math.sign(fighter.vel.x) * 0.055;
-    fighter.leanZ += (targetLean - fighter.leanZ) * Math.min(1, dt * 14);
-
-    if (fighter.state === 'idle') {
-      if (!fighter.onGround) {
-        this._playClip(fighter, 'Jump', 0.07);
-      } else {
-        fighter.curClip = null;
-        this._updateAnimationBlendTree(fighter, dt);
-        if (!fighter.blocking && !fighter.crouch && Math.abs(fighter.vel.x) > 0.42) {
-          const fast = Math.abs(fighter.vel.x) > 3.1;
-          sound.playFootstep(fighter.charId, { x: bx, y: 0.05, z: ARENA.laneZ }, fast, fighter.slot, surface);
-        }
-      }
-    }
-
-    fighter.model.root.position.copy(fighter.pos);
-    fighter.model.root.rotation.set(0, fighter.yaw, fighter.leanZ);
-    fighter.model.root.scale.set(invXZ, fighter.squashY, invXZ);
-  }
-
-  _updateRemoteFighter(rf, dt) {
-    const t = rf.netTarget;
-    if (t) {
-      const blend = Math.min(1, dt * 18);
-      rf.pos.x = THREE.MathUtils.lerp(rf.pos.x, t.x, blend);
-      rf.pos.y = THREE.MathUtils.lerp(rf.pos.y, t.y, blend);
-      rf.pos.z = ARENA.laneZ;
-      rf.body.position.set(rf.pos.x, rf.pos.y, ARENA.laneZ);
-      let dYaw = t.yaw - rf.yaw;
-      while (dYaw > Math.PI) dYaw -= Math.PI * 2;
-      while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-      rf.yaw += dYaw * blend;
-      rf.hp = t.hp;
-      rf.maxHp = t.maxHp || BASE_MAX_HP;
-      rf.superMeter = t.superMeter;
-      rf.blocking = t.blocking;
-      rf.crouch = t.crouch;
-      rf.state = t.state;
-      rf.attackType = t.attackType;
-      rf.leanZ = THREE.MathUtils.lerp(rf.leanZ, t.leanZ, blend);
-      rf.squashY = THREE.MathUtils.lerp(rf.squashY, t.squashY, blend);
-    }
-    const invXZ = 1.0 / Math.sqrt(Math.max(0.8, rf.squashY));
-    rf.model.root.position.copy(rf.pos);
-    rf.model.root.rotation.set(0, rf.yaw, rf.leanZ);
-    rf.model.root.scale.set(invXZ, rf.squashY, invXZ);
-  }
-
-  _resolveBodySeparation() {
-    const [f1, f2] = this.fighters;
-    if (!f1 || !f2 || f1.state === 'ko' || f2.state === 'ko') return;
-    if (Math.abs(f1.pos.y - f2.pos.y) > 0.72) return;
-    const dx = f2.pos.x - f1.pos.x;
-    const minDist = 0.80;
-    if (Math.abs(dx) < minDist) {
-      const sign = dx >= 0 ? 1 : -1;
-      const overlap = minDist - Math.abs(dx);
-      const push = overlap * 0.5;
-      f1.pos.x = THREE.MathUtils.clamp(f1.pos.x - sign * push, ARENA.minX, ARENA.maxX);
-      f2.pos.x = THREE.MathUtils.clamp(f2.pos.x + sign * push, ARENA.minX, ARENA.maxX);
-      f1.body.position.x = f1.pos.x;
-      f2.body.position.x = f2.pos.x;
-    }
-  }
-
-  _sendMyNetState(force = false, atkKind = null) {
-    if (this.mode !== 'wifi') return;
-    const me = this.fighters[this.mySlot - 1];
-    if (!me) return;
-    this.net.send({
-      type: 'state',
-      x: Number(me.pos.x.toFixed(3)),
-      y: Number(me.pos.y.toFixed(3)),
-      yaw: Number(me.yaw.toFixed(3)),
-      hp: Math.round(me.hp),
-      mhp: me.maxHp,
-      sup: Math.round(me.superMeter),
-      blk: me.blocking ? 1 : 0,
-      cr: me.crouch ? 1 : 0,
-      lz: Number(me.leanZ.toFixed(3)),
-      sy: Number(me.squashY.toFixed(3)),
-      st: me.state,
-      anim: me.curClip || 'FightIdle',
-      atkSeq: force ? me.attackSeq : 0,
-      atkKind: force ? atkKind : null,
-    });
-  }
-
-  _spawnSparks(pos, colorHex, count = 14) {
-    for (let i = 0; i < count; i++) {
-      if (this.particles.length >= 96) this.particles.shift();
-      const ang = Math.random() * Math.PI * 2;
-      const spd = 2.0 + Math.random() * 4.8;
-      this.particles.push({
-        x: pos.x,
-        y: pos.y,
-        z: pos.z,
-        vx: Math.cos(ang) * spd,
-        vy: 1.4 + Math.random() * 4.0,
-        vz: (Math.random() - 0.5) * 2.2,
-        life: 0.24 + Math.random() * 0.28,
-        grav: 10.5,
-        colorHex,
+    if (this.mode === 'wifi' && this.mySlot === 1 && this.gameMode === 'duel') {
+      this.net.send({
+        type: 'round_sync',
+        phase: 'match_over',
+        winnerSlot,
+        summary: summaryText,
+        p1Wins: this.p1Wins,
+        p2Wins: this.p2Wins,
       });
     }
   }
 
-  _spawnDust(pos, dirX = 0, count = 5) {
-    for (let i = 0; i < count; i++) {
-      if (this.particles.length >= 96) this.particles.shift();
-      this.particles.push({
-        x: pos.x,
-        y: pos.y,
-        z: pos.z,
-        vx: dirX * (0.8 + Math.random() * 2.0) + (Math.random() - 0.5) * 1.4,
-        vy: 0.4 + Math.random() * 1.2,
-        vz: (Math.random() - 0.5) * 0.8,
-        life: 0.22 + Math.random() * 0.18,
-        grav: 2.0,
-        colorHex: 0xd6d3d1,
-      });
-    }
-  }
-
-  _updateEnvironmentAnimation(dt) {
-    this._simTime += dt;
-    const t = this._simTime;
-
-    // Gentle wind gusts on trees & verge tufts + LOD visibility distance updates
-    for (const w of this.windFoliage) {
-      const gust = Math.sin(t * 1.45 + w.phase) * 0.65 + Math.sin(t * 3.1 + w.phase * 1.7) * 0.35;
-      w.node.rotation.z = w.baseRotZ + gust * w.amp;
-      w.node.rotation.x = w.baseRotX + Math.cos(t * 1.15 + w.phase) * (w.amp * 0.45);
-    }
-
-    for (const lod of this.lods) {
-      lod.update(this.camera);
-    }
-
-    // Subtle atmospheric horizon parallax tracking camera horizontal pan
-    if (this.distantTerrainGroup) {
-      this.distantTerrainGroup.position.x = -this.camPos.x * 0.14;
-    }
-  }
-
-  _applyRenderInterpolation(alpha) {
-    const a = THREE.MathUtils.clamp(alpha, 0, 1);
-    for (const f of this.fighters) {
-      if (!f) continue;
-      f.renderPos.lerpVectors(f.prevPos, f.pos, a);
-      f.model.root.position.copy(f.renderPos);
-    }
-    for (const p of this.dynProps) {
-      p.mesh.position.lerpVectors(p.prevPos, p.currPos, a);
-      p.mesh.quaternion.slerpQuaternions(p.prevQuat, p.currQuat, a);
-    }
-  }
-
-  _updateParticles(dt) {
-    if (!this.particleMesh) return;
-    let active = 0;
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.life -= dt;
-      if (p.life <= 0) {
-        this.particles.splice(i, 1);
-        continue;
-      }
-      p.vy -= p.grav * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.z += p.vz * dt;
-
-      this._particleDummy.position.set(p.x, p.y, p.z);
-      this._particleDummy.scale.setScalar(Math.max(0.12, p.life * 2.8));
-      this._particleDummy.updateMatrix();
-      this.particleMesh.setMatrixAt(active, this._particleDummy.matrix);
-      this.particleMesh.setColorAt(active, this._particleCol.setHex(p.colorHex));
-      active += 1;
-    }
-    this.particleMesh.count = active;
-    if (active > 0) {
-      this.particleMesh.instanceMatrix.needsUpdate = true;
-      if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
-    }
-  }
-
-  _updateFloorMarkers() {
-    const [f1, f2] = this.fighters;
-    if (!f1 || !f2) return;
-    [f1, f2].forEach((f, idx) => {
-      const rp = f.renderPos || f.pos;
-      const hFade = THREE.MathUtils.clamp(1.0 - rp.y * 0.42, 0.25, 1.0);
-      if (this.rings[idx]) {
-        this.rings[idx].position.set(rp.x, 0.022, rp.z);
-        this.rings[idx].scale.setScalar(THREE.MathUtils.lerp(0.85, 1.0, hFade));
-        this.rings[idx].material.opacity = 0.56 * hFade;
-      }
-      if (this.contactShadows[idx]) {
-        this.contactShadows[idx].position.set(rp.x, 0.019, rp.z);
-        this.contactShadows[idx].scale.setScalar(THREE.MathUtils.lerp(1.22, 0.96, hFade));
-        this.contactShadows[idx].material.opacity = 0.85 * hFade;
-      }
-    });
-  }
-
-  _getDesiredCamera() {
-    const [f1, f2] = this.fighters;
-    if (!f1 || !f2) return { pos: this._camTargetPos.copy(this.camPos), look: this._camTargetLook.copy(this.camLook) };
-
-    const p1 = f1.renderPos || f1.pos;
-    const p2 = f2.renderPos || f2.pos;
-    const midX = (p1.x + p2.x) * 0.5;
-    const dist = Math.abs(p2.x - p1.x);
-    const maxY = Math.max(p1.y, p2.y);
-    const vp = this._getViewportSize();
-    const aspect = Math.max(0.5, vp.width / vp.height);
-    const portraitPad = aspect < 1.0 ? (1.0 - aspect) * 4.4 : 0;
-
-    if (this.gameState === 'menu') {
-      this._camTargetPos.set(0.0, 1.85, 7.6 + portraitPad * 0.8);
-      this._camTargetLook.set(0.0, 1.55, -1.2);
-      return { pos: this._camTargetPos, look: this._camTargetLook };
-    }
-
-    let zoomZ = THREE.MathUtils.clamp(5.10 + dist * 0.65 + portraitPad, 5.3, 10.4);
-    let targetX = midX * 0.90;
-    let targetY = 1.65 + dist * 0.06 + maxY * 0.35;
-
-    if (this.koSlowTimer > 0) {
-      const loser = f1.hp <= 0 ? f1 : f2.hp <= 0 ? f2 : null;
-      if (loser) {
-        const lp = loser.renderPos || loser.pos;
-        targetX = THREE.MathUtils.lerp(targetX, lp.x, 0.55);
-        zoomZ -= 1.35;
-        targetY = 1.35 + lp.y * 0.4;
-      }
-    }
-
-    this._camTargetPos.set(targetX, targetY, ARENA.laneZ + zoomZ);
-    this._camTargetLook.set(targetX, 1.25 + maxY * 0.25, -1.2);
-    return { pos: this._camTargetPos, look: this._camTargetLook };
-  }
-
-  _snapCameraImmediate() {
-    const { pos, look } = this._getDesiredCamera();
-    this.camPos.copy(pos);
-    this.camLook.copy(look);
-    this.camVel.set(0, 0, 0);
-    this.lookVel.set(0, 0, 0);
-    this.camera.position.copy(pos);
-    this.camera.lookAt(look);
-    sound.updateListener(pos, look);
-  }
-
-  _stepCriticallyDampedSpring(cur, vel, target, omega, dt) {
-    const f = 1 + 2 * omega * dt;
-    const oo = omega * omega;
-    const hoo = dt * oo;
-    const hhoo = dt * hoo;
-    const detInv = 1 / (f + hhoo);
-    for (const axis of ['x', 'y', 'z']) {
-      const detX = f * cur[axis] + dt * vel[axis] + hhoo * target[axis];
-      const detV = vel[axis] + hoo * (target[axis] - cur[axis]);
-      cur[axis] = detX * detInv;
-      vel[axis] = detV * detInv;
-    }
-  }
-
-  _updateCamera(dt) {
-    const { pos, look } = this._getDesiredCamera();
-    this._stepCriticallyDampedSpring(this.camPos, this.camVel, pos, 9.2, dt);
-    this._stepCriticallyDampedSpring(this.camLook, this.lookVel, look, 10.5, dt);
-
-    if (this.shakeAmt > 0.001) {
-      this.camera.position.set(
-        this.camPos.x + (Math.random() - 0.5) * this.shakeAmt,
-        this.camPos.y + (Math.random() - 0.5) * this.shakeAmt,
-        this.camPos.z + (Math.random() - 0.5) * this.shakeAmt
-      );
-      this.shakeAmt *= Math.exp(-dt * 12);
-    } else {
-      this.camera.position.copy(this.camPos);
-    }
-    this.camera.lookAt(this.camLook);
-    sound.updateListener(this.camPos, this.camLook);
-  }
-
+  // -------------------------------------------------------------------------
+  // HUD Rendering (Cached DOM writes — zero layout thrashing)
+  // -------------------------------------------------------------------------
   _updateHud() {
     const [f1, f2] = this.fighters;
-    if (!f1 || !f2) return;
+    if (!f1) return;
 
-    const c = this._hudCache;
-    const setW = (el, k, val) => {
-      if (el && c[k] !== val) {
-        c[k] = val;
-        el.style.width = val;
+    const setTxt = (key, el, txt) => {
+      if (el && this._hudCache[key] !== txt) {
+        this._hudCache[key] = txt;
+        el.textContent = txt;
       }
     };
-    const setTxt = (el, k, val) => {
-      if (el && c[k] !== val) {
-        c[k] = val;
-        el.textContent = val;
+    const setW = (key, el, pct) => {
+      const w = `${clamp(pct, 0, 100).toFixed(1)}%`;
+      if (el && this._hudCache[key] !== w) {
+        this._hudCache[key] = w;
+        el.style.width = w;
       }
     };
 
-    const p1Pct = `${Math.max(0, Math.min(100, (f1.hp / Math.max(1, f1.maxHp)) * 100)).toFixed(1)}%`;
-    const p2Pct = `${Math.max(0, Math.min(100, (f2.hp / Math.max(1, f2.maxHp)) * 100)).toFixed(1)}%`;
-    setW(this.ui.p1HpFill, 'p1Hp', p1Pct);
-    setW(this.ui.p1HpTrail, 'p1Tr', p1Pct);
-    setW(this.ui.p2HpFill, 'p2Hp', p2Pct);
-    setW(this.ui.p2HpTrail, 'p2Tr', p2Pct);
+    if (this.gameMode === 'campaign') {
+      setW('p1hp', this.ui.p1HpFill, (f1.hp / f1.maxHp) * 100);
+      setW('p1tr', this.ui.p1HpTrail, (f1.hp / f1.maxHp) * 100);
+      setTxt('p1dots', this.ui.p1Dots, `${'★'.repeat(Math.max(0, Math.min(6, f1.lives)))} (${f1.lives})`);
+      setW('p1sup', this.ui.p1Super, f1.superMeter);
+      setTxt('p1stag', this.ui.p1SuperTag, `[${f1.weapon}] ${Math.floor(f1.superMeter)}%`);
 
-    const s1 = Math.round(f1.superMeter);
-    const s2 = Math.round(f2.superMeter);
-    setW(this.ui.p1Super, 'p1Sw', `${s1}%`);
-    setW(this.ui.p2Super, 'p2Sw', `${s2}%`);
-    setTxt(this.ui.p1SuperTag, 'p1St', `SHADOW ${s1}%`);
-    setTxt(this.ui.p2SuperTag, 'p2St', `SHADOW ${s2}%`);
-
-    if (this.ui.touchSpecial) {
-      const me = this.fighters[this.mySlot - 1] || f1;
-      const ready = me.superMeter >= 50;
-      if (c.spReady !== ready) {
-        c.spReady = ready;
-        this.ui.touchSpecial.classList.toggle('ready', ready);
+      const bossPct = this.boss ? (this.boss.hp / this.boss.maxHp) * 100 : 100;
+      if (f2) {
+        setW('p2hp', this.ui.p2HpFill, (f2.hp / f2.maxHp) * 100);
+        setW('p2tr', this.ui.p2HpTrail, (f2.hp / f2.maxHp) * 100);
+        setTxt('p2dots', this.ui.p2Dots, `★×${f2.lives}`);
+        setW('p2sup', this.ui.p2Super, f2.superMeter);
+        setTxt('p2stag', this.ui.p2SuperTag, `[${f2.weapon}] ${Math.floor(f2.superMeter)}%`);
+      } else {
+        setW('p2hp', this.ui.p2HpFill, bossPct);
+        setW('p2tr', this.ui.p2HpTrail, bossPct);
+        setTxt('p2dots', this.ui.p2Dots, this.bossLocked ? 'BOSS!' : 'WAVE');
+        const distPct = Math.min(100, Math.round((f1.x / 5830) * 100));
+        setW('p2sup', this.ui.p2Super, distPct);
+        setTxt('p2stag', this.ui.p2SuperTag, `DIST ${distPct}%`);
       }
+      setTxt('rlabel', this.ui.hudRoundLabel, this.bossLocked ? 'BOSS SECTOR' : 'CONTRA CAMPAIGN');
+      setTxt('rtimer', this.ui.hudTimer, String(this.score).padStart(5, '0'));
+    } else {
+      setW('p1hp', this.ui.p1HpFill, (f1.hp / f1.maxHp) * 100);
+      setW('p1tr', this.ui.p1HpTrail, (f1.hp / f1.maxHp) * 100);
+      setW('p1sup', this.ui.p1Super, f1.superMeter);
+      setTxt('p1stag', this.ui.p1SuperTag, `[${f1.weapon}] ${Math.floor(f1.superMeter)}%`);
+      setTxt('p1dots', this.ui.p1Dots, Array.from({ length: ROUNDS_TO_WIN }, (_, i) => (i < this.p1Wins ? '●' : '○')).join(' '));
+
+      if (f2) {
+        setW('p2hp', this.ui.p2HpFill, (f2.hp / f2.maxHp) * 100);
+        setW('p2tr', this.ui.p2HpTrail, (f2.hp / f2.maxHp) * 100);
+        setW('p2sup', this.ui.p2Super, f2.superMeter);
+        setTxt('p2stag', this.ui.p2SuperTag, `[${f2.weapon}] ${Math.floor(f2.superMeter)}%`);
+        setTxt('p2dots', this.ui.p2Dots, Array.from({ length: ROUNDS_TO_WIN }, (_, i) => (i < this.p2Wins ? '●' : '○')).join(' '));
+      }
+
+      const secsLeft = Math.max(0, Math.ceil(this.roundTimer));
+      const m = Math.floor(secsLeft / 60);
+      const s = String(secsLeft % 60).padStart(2, '0');
+      setTxt('rlabel', this.ui.hudRoundLabel, `ROUND ${this.round}`);
+      setTxt('rtimer', this.ui.hudTimer, `${m}:${s}`);
     }
 
-    const renderDots = (wins, reverse = false) => {
-      const arr = [];
-      for (let i = 1; i <= ROUNDS_TO_WIN; i++) arr.push(wins >= i ? '●' : '○');
-      if (reverse) arr.reverse();
-      return arr.join(' ');
-    };
-    setTxt(this.ui.p1Dots, 'd1', renderDots(this.p1Wins, false));
-    setTxt(this.ui.p2Dots, 'd2', renderDots(this.p2Wins, true));
-    setTxt(this.ui.hudRoundLabel, 'rl', `ROUND ${this.round}`);
-    const totalSec = Math.max(0, Math.ceil(this.roundTimer));
-    const m = Math.floor(totalSec / 60);
-    const s = String(totalSec % 60).padStart(2, '0');
-    setTxt(this.ui.hudTimer, 'tm', `${m}:${s}`);
-
-    if (this.ui.comboP1) {
-      const show1 = f1.comboCount >= 2;
-      if (c.c1Vis !== show1) {
-        c.c1Vis = show1;
-        this.ui.comboP1.classList.toggle('hidden', !show1);
-      }
-      if (show1) setTxt(this.ui.comboP1, 'c1Txt', `${f1.comboCount} HIT COMBO!`);
+    const myF = this.fighters[this.mySlot - 1] || f1;
+    if (this.ui.touchSpecial && myF) {
+      this.ui.touchSpecial.classList.toggle('ready', myF.superMeter >= 50);
     }
-    if (this.ui.comboP2) {
-      const show2 = f2.comboCount >= 2;
-      if (c.c2Vis !== show2) {
-        c.c2Vis = show2;
-        this.ui.comboP2.classList.toggle('hidden', !show2);
-      }
-      if (show2) setTxt(this.ui.comboP2, 'c2Txt', `${f2.comboCount} HIT COMBO!`);
-    }
-
-    if (this.ui.hudNetPill && this.mode === 'wifi') {
-      const tag = this.net.roomCode ? `ROOM ${this.net.roomCode}` : 'ONLINE';
-      setTxt(this.ui.hudNetPill, 'np', `${tag} · ${this.net.pingMs || '--'}ms`);
+    if (this.mode === 'wifi' && this.ui.hudNetPill && this.net.roomCode) {
+      const nText = `ROOM ${this.net.roomCode} · ${this.net.pingMs || '--'}ms`;
+      setTxt('netpill', this.ui.hudNetPill, nText);
     }
   }
 
-  _updateAdaptivePerformance(rawDt) {
-    if (this.qualityMode !== 'auto' || document.hidden || rawDt <= 0.001) return;
-    if (this.ui.loadingScreen && !this.ui.loadingScreen.classList.contains('hidden')) return;
-    this._perfWatchTimer += rawDt;
-    if (this._perfWatchTimer < 1.8) return;
-    this._perfWatchTimer = 0;
-
-    // Step DPR smoothly down when frame pacing dips below 44 FPS, recover cleanly above 57 FPS
-    const isSwiftShader = /SwiftShader|llvmpipe/i.test(String(this.renderer.getContext()?.getParameter?.(this.renderer.getContext().RENDERER) || ''));
-    if (isSwiftShader) return;
-
-    if (this.avgFps < 44) {
-      if (this.adaptiveDprCap > 0.88) {
-        this.adaptiveDprCap = Math.max(0.85, Number((this.adaptiveDprCap - 0.18).toFixed(2)));
-        this._applyQuality();
-      } else if (this.adaptiveShadows) {
-        this.adaptiveShadows = false;
-        this._applyQuality();
-      }
-    } else if (this.avgFps > 57 && this.adaptiveDprCap < (this.isLowEndDevice ? 1.15 : 1.5)) {
-      this.adaptiveDprCap = Math.min(this.isLowEndDevice ? 1.15 : 1.5, Number((this.adaptiveDprCap + 0.12).toFixed(2)));
-      this._applyQuality();
+  // -------------------------------------------------------------------------
+  // Render Frame + Sub-Frame Physics Interpolation (60–144+ Hz Smooth)
+  // -------------------------------------------------------------------------
+  _applyRenderInterpolation(alpha) {
+    for (const f of this.fighters) {
+      if (!f) continue;
+      f.renderX = f.prevX + (f.x - f.prevX) * alpha;
+      f.renderY = f.prevY + (f.y - f.prevY) * alpha;
+    }
+    for (const e of this.enemies) {
+      e.renderX = e.x;
+      e.renderY = e.y;
     }
   }
 
-  _animate() {
-    requestAnimationFrame(() => this._animate());
-    const rawDt = Math.min(this._clock.getDelta(), 0.05);
+  _renderFrame() {
+    const ctx = this.ctx;
+    const cw = this.canvas.width;
+    const ch = this.canvas.height;
+    const sx = cw / this.vw;
+    const sy = ch / this.vh;
+    const retro = this.shadowStyle === 'shadow';
 
-    if (rawDt > 0.001) {
-      this._fpsSamples.push(1 / rawDt);
-      if (this._fpsSamples.length > 45) this._fpsSamples.shift();
-      this.avgFps = this._fpsSamples.reduce((a, b) => a + b, 0) / this._fpsSamples.length;
+    ctx.save();
+    ctx.setTransform(sx, 0, 0, sy, 0, 0);
+
+    // Subtle screen shake
+    const shX = this.shakeAmt > 0.2 ? (Math.random() - 0.5) * this.shakeAmt : 0;
+    const shY = this.shakeAmt > 0.2 ? (Math.random() - 0.5) * this.shakeAmt : 0;
+    ctx.translate(shX, shY);
+
+    drawContraBackdrop(ctx, this.camX, this.vw, this.vh, this._simTime, retro);
+    drawWorldStructures(ctx, this.structures, this.camX, this.vw, this.vh, this._simTime, retro);
+
+    if (this.boss) {
+      drawBossSprite(ctx, this.boss, this.camX, this._simTime);
+    }
+    for (const e of this.enemies) {
+      drawEnemySprite(ctx, e, this.camX, this._simTime);
+    }
+    for (const p of this.pickups) {
+      drawPickupSprite(ctx, p, this.camX, this._simTime);
     }
 
-    // Pause background 3D scene rendering while interactive full-screen loading video plays
+    for (const f of this.fighters) {
+      if (!f || !f.alive) continue;
+      const tag = this.mode === 'wifi'
+        ? (f.slot === this.mySlot ? 'YOU' : `P${f.slot}`)
+        : (this.gameMode === 'duel' ? (f.slot === 1 ? 'P1' : 'AI') : 'P1');
+      drawHeroSprite(ctx, f, this.camX, this._simTime, tag);
+    }
+
+    drawBulletsAndEffects(ctx, this.bullets, this.particles, this.explosions, this.camX, this._simTime);
+
+    // Classic Retro 8-Bit CRT scanline overlay in Retro style
+    if (retro) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+      for (let y = 0; y < this.vh; y += 4) {
+        ctx.fillRect(0, y, this.vw, 1.5);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  _animate(now) {
+    requestAnimationFrame((t) => this._animate(t));
+    const rawDt = Math.min(0.08, Math.max(0.001, (now - this._lastTs) / 1000));
+    this._lastTs = now;
+
+    if (this._fpsSamples.push(1 / rawDt) > 25) this._fpsSamples.shift();
+    this.avgFps = this._fpsSamples.reduce((a, b) => a + b, 0) / this._fpsSamples.length;
+
     if (this.ui.loadingScreen && !this.ui.loadingScreen.classList.contains('hidden')) {
       return;
     }
@@ -2399,172 +2106,21 @@ export class ShadowDuelGame {
       else if (this.gameState === 'paused') this.resume();
     }
 
-    if (this.bannerTimer > 0) {
-      this.bannerTimer -= rawDt;
-      if (this.bannerTimer <= 0 && this.ui.centerBanner) this.ui.centerBanner.classList.add('hidden');
-    }
-    if (this.toastTimer > 0) {
-      this.toastTimer -= rawDt;
-      if (this.toastTimer <= 0 && this.ui.toastMsg) this.ui.toastMsg.classList.add('hidden');
-    }
-
-    const [f1, f2] = this.fighters;
-
-    if (this.gameState === 'menu' && f1 && f2) {
-      f1.model.mixer.update(rawDt);
-      f2.model.mixer.update(rawDt);
-      this._updateFloorMarkers();
-      this._updateEnvironmentAnimation(rawDt);
-      this._updateCamera(rawDt);
-      this.renderer.render(this.scene, this.camera);
-      return;
-    }
-
-    if (this.gameState === 'fighting' && f1 && f2) {
-      let timeScale = 1.0;
-      if (this.hitstop > 0) {
-        this.hitstop -= rawDt;
-        timeScale = 0.07;
-      } else if (this.koSlowTimer > 0) {
-        this.koSlowTimer -= rawDt;
-        timeScale = 0.25;
-      }
-      const scaledDt = rawDt * timeScale;
-
-      if (this.roundPhase === 'intro') {
-        this.phaseTimer -= rawDt;
-        if (this.phaseTimer <= 0 && (this.mode !== 'wifi' || this.mySlot === 1)) {
-          this.roundPhase = 'fight';
-          this.showBanner('FIGHT!', 0.85);
-          sound.playFightGo();
-          if (this.mode === 'wifi' && this.mySlot === 1) {
-            this.net.send({
-              type: 'round_sync',
-              event: 'fight_go',
-              round: this.round,
-              p1Wins: this.p1Wins,
-              p2Wins: this.p2Wins,
-              timer: ROUND_SECONDS,
-            });
-          }
-        }
-      } else if (this.roundPhase === 'fight') {
-        if (this.mode !== 'wifi' || this.mySlot === 1) {
-          this.roundTimer -= scaledDt;
-          const ceilSec = Math.ceil(this.roundTimer);
-          if (this.mode === 'wifi' && ceilSec !== this._timerBroadcastSec) {
-            this._timerBroadcastSec = ceilSec;
-            this.net.send({
-              type: 'round_sync',
-              event: 'tick',
-              round: this.round,
-              p1Wins: this.p1Wins,
-              p2Wins: this.p2Wins,
-              timer: Math.max(0, ceilSec),
-            });
-          }
-          if (this.roundTimer <= 0) {
-            const winSlot = f1.hp >= f2.hp ? 1 : 2;
-            this._triggerRoundKO(winSlot, 'TIME OVER!');
-          }
-        }
-      } else if (this.roundPhase === 'ko_wait') {
-        this.phaseTimer -= rawDt;
-        if (this.phaseTimer <= 0 && (this.mode !== 'wifi' || this.mySlot === 1)) {
-          if (this.p1Wins >= ROUNDS_TO_WIN || this.p2Wins >= ROUNDS_TO_WIN) {
-            const wSlot = this.p1Wins >= ROUNDS_TO_WIN ? 1 : 2;
-            if (this.mode === 'wifi') {
-              this.net.send({
-                type: 'round_sync',
-                event: 'match_over',
-                round: this.round,
-                p1Wins: this.p1Wins,
-                p2Wins: this.p2Wins,
-                timer: Math.ceil(this.roundTimer),
-                winnerSlot: wSlot,
-                phase: 'match_over',
-              });
-            }
-            this._finishMatch(wSlot);
-          } else {
-            const nextR = this.round + 1;
-            if (this.mode === 'wifi') {
-              this.net.send({
-                type: 'round_sync',
-                event: 'next_round',
-                round: nextR,
-                p1Wins: this.p1Wins,
-                p2Wins: this.p2Wins,
-                timer: ROUND_SECONDS,
-                phase: 'fighting',
-              });
-            }
-            this._beginRound(nextR);
-          }
-        }
-      }
-
-      // Fixed 60 Hz physics accumulator decoupled from rendering FPS + sub-frame interpolation
-      this.physAccumulator = Math.min(this.physAccumulator + scaledDt, FIXED_DT * 4);
+    if (this.gameState === 'fighting') {
+      this.physAccumulator = Math.min(this.physAccumulator + rawDt, FIXED_DT * 4);
       while (this.physAccumulator >= FIXED_DT) {
+        this._stepFixed(FIXED_DT);
         this.physAccumulator -= FIXED_DT;
-        f1.prevPos.copy(f1.pos);
-        f2.prevPos.copy(f2.pos);
-        for (const p of this.dynProps) {
-          p.prevPos.copy(p.currPos);
-          p.prevQuat.copy(p.currQuat);
-        }
-        if (this.mode === 'solo') {
-          const p1In = this.input.getInput();
-          const aiIn = this._getAiInput(FIXED_DT, f2, f1);
-          this._stepFighterPhysics(f1, f2, p1In, FIXED_DT);
-          this._stepFighterPhysics(f2, f1, aiIn, FIXED_DT);
-          this.world.step(FIXED_DT);
-          this._postStepFighterSync(f1, FIXED_DT);
-          this._postStepFighterSync(f2, FIXED_DT);
-          this._resolveBodySeparation();
-        } else {
-          const me = this.fighters[this.mySlot - 1];
-          const remote = this.fighters[this.mySlot === 1 ? 1 : 0];
-          const myIn = this.input.getInput();
-          this._stepFighterPhysics(me, remote, myIn, FIXED_DT);
-          this.world.step(FIXED_DT);
-          this._postStepFighterSync(me, FIXED_DT);
-          this._updateRemoteFighter(remote, FIXED_DT);
-          this._resolveBodySeparation();
-        }
-        for (const p of this.dynProps) {
-          p.currPos.set(p.body.position.x, p.body.position.y, p.body.position.z);
-          p.currQuat.set(p.body.quaternion.x, p.body.quaternion.y, p.body.quaternion.z, p.body.quaternion.w);
-        }
-        this.physicsStepsTotal += 1;
       }
-
-      if (this.mode === 'wifi') {
-        this._netSendAcc += rawDt;
-        if (this._netSendAcc >= 0.04) {
-          this._netSendAcc = 0;
-          this._sendMyNetState(false);
-        }
-      }
-
-      f1.model.mixer.update(scaledDt);
-      f2.model.mixer.update(scaledDt);
       this._applyRenderInterpolation(this.physAccumulator / FIXED_DT);
-      this._updateFloorMarkers();
-      this._updateEnvironmentAnimation(rawDt);
-      this._updateParticles(rawDt);
-      this._updateCamera(rawDt);
-      this._updateHud();
-      this._updateAdaptivePerformance(rawDt);
-    } else if (f1 && f2) {
-      f1.model.mixer.update(0);
-      f2.model.mixer.update(0);
-      this._updateFloorMarkers();
-      this._updateEnvironmentAnimation(rawDt);
-      this._updateParticles(rawDt);
+    } else if (this.gameState === 'menu') {
+      this._simTime += rawDt;
+      // Gently pan across the DATM Warzone behind the lobby modal
+      this.camX = 1650 + Math.sin(this._simTime * 0.22) * 320;
     }
 
-    this.renderer.render(this.scene, this.camera);
+    this._renderFrame();
   }
 }
+
+export const ShadowDuelGame = ContraGame;

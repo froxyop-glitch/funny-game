@@ -240,6 +240,7 @@ function serializeRoom(room) {
   return {
     code: room.code,
     phase: room.phase,
+    gameMode: room.gameMode || 'campaign',
     round: room.round,
     p1Wins: room.p1Wins,
     p2Wins: room.p2Wins,
@@ -362,6 +363,7 @@ function handleWsMessage(client, msg) {
     const room = {
       code,
       phase: 'lobby',
+      gameMode: msg.gameMode === 'duel' ? 'duel' : 'campaign',
       round: 1,
       p1Wins: 0,
       p2Wins: 0,
@@ -430,6 +432,12 @@ function handleWsMessage(client, msg) {
     return;
   }
 
+  if (msg.type === 'set_game_mode' && client.slot === 1) {
+    room.gameMode = msg.gameMode === 'duel' ? 'duel' : 'campaign';
+    broadcastRoom(room, { type: 'room_state', roomState: serializeRoom(room) });
+    return;
+  }
+
   if (msg.type === 'start_match') {
     if (!room.players[1] || !room.players[2]) {
       wsSend(client, { type: 'error', reason: 'Waiting for Player 2 to join with Room ID.' });
@@ -469,9 +477,15 @@ function handleWsMessage(client, msg) {
     return;
   }
 
-  // Real-time combat relay messages
+  // Real-time combat & Contra co-op relay messages
   if (
     msg.type === 'state' ||
+    msg.type === 'shoot_event' ||
+    msg.type === 'special_event' ||
+    msg.type === 'enemy_hit' ||
+    msg.type === 'pickup_spawn' ||
+    msg.type === 'pickup_take' ||
+    msg.type === 'coop_sync' ||
     msg.type === 'hit_attempt' ||
     msg.type === 'damage_ack' ||
     msg.type === 'round_sync' ||

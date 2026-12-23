@@ -1054,6 +1054,202 @@ class SoundEngine {
     o.start(now);
     o.stop(now + 0.07);
   }
+
+  // -------------------------------------------------------------------------
+  // 2D Contra Arcade Weapons, Explosions, Powerups & Boss Alert SFX
+  // -------------------------------------------------------------------------
+  playGunshot(weapon = 'N', pan = 0, slotKey = 'p1') {
+    const gap = weapon === 'M' ? 0.045 : weapon === 'L' ? 0.07 : 0.055;
+    if (!this._enabled || !this._canPlay(`shot:${slotKey}:${weapon}`, gap)) return;
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const out = this._spatialNode(pan, 'sfx');
+    const now = ctx.currentTime;
+    const jitter = 0.94 + Math.random() * 0.12;
+
+    if (weapon === 'L') {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(1450 * jitter, now);
+      o.frequency.exponentialRampToValueAtTime(210 * jitter, now + 0.14);
+      g.gain.setValueAtTime(0.16, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+      o.connect(g);
+      g.connect(out);
+      o.start(now);
+      o.stop(now + 0.16);
+      return;
+    }
+
+    if (weapon === 'F') {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(620 * jitter, now);
+      o.frequency.exponentialRampToValueAtTime(160 * jitter, now + 0.18);
+      g.gain.setValueAtTime(0.18, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+      o.connect(g);
+      g.connect(out);
+      o.start(now);
+      o.stop(now + 0.2);
+      return;
+    }
+
+    // Crisp rifle / spread / machine-gun punch + high-pass snap
+    const isSpread = weapon === 'S';
+    const isHeavy = weapon === 'M';
+    const o = ctx.createOscillator();
+    const og = ctx.createGain();
+    o.type = isSpread ? 'square' : 'triangle';
+    o.frequency.setValueAtTime((isSpread ? 360 : isHeavy ? 290 : 420) * jitter, now);
+    o.frequency.exponentialRampToValueAtTime(65, now + (isSpread ? 0.11 : 0.075));
+    og.gain.setValueAtTime(isSpread ? 0.18 : 0.14, now);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + (isSpread ? 0.12 : 0.08));
+    o.connect(og);
+    og.connect(out);
+    o.start(now);
+    o.stop(now + 0.125);
+
+    if (this._noiseBuffer) {
+      const n = ctx.createBufferSource();
+      n.buffer = this._noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(isSpread ? 1650 : 2300, now);
+      bp.Q.value = 1.2;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(isSpread ? 0.24 : 0.17, now);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + (isSpread ? 0.095 : 0.055));
+      n.connect(bp);
+      bp.connect(ng);
+      ng.connect(out);
+      n.start(now, Math.random() * 1.4, 0.11);
+    }
+  }
+
+  playJump(pan = 0, slotKey = 'p1') {
+    if (!this._enabled || !this._canPlay(`jump:${slotKey}`, 0.08)) return;
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const out = this._spatialNode(pan, 'sfx');
+    const now = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(210, now);
+    o.frequency.exponentialRampToValueAtTime(490, now + 0.09);
+    g.gain.setValueAtTime(0.065, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
+    o.connect(g);
+    g.connect(out);
+    o.start(now);
+    o.stop(now + 0.11);
+  }
+
+  playPickup(badge = 'S', pan = 0) {
+    if (!this._enabled || !this._canPlay(`pickup:${badge}`, 0.06)) return;
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const out = this._spatialNode(pan, 'events');
+    const now = ctx.currentTime;
+    const notes = badge === 'B' ? [523, 659, 784, 1046] : [587, 740, 880, 1175];
+    notes.forEach((freq, idx) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'square';
+      const t = now + idx * 0.045;
+      o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.11, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      o.connect(g);
+      g.connect(out);
+      o.start(t);
+      o.stop(t + 0.095);
+    });
+  }
+
+  playHitArmor(pan = 0, slotKey = 'enemy') {
+    if (!this._enabled || !this._canPlay(`armor:${slotKey}`, 0.04)) return;
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const out = this._spatialNode(pan, 'sfx');
+    const now = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(980 + Math.random() * 180, now);
+    o.frequency.exponentialRampToValueAtTime(340, now + 0.05);
+    g.gain.setValueAtTime(0.11, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+    o.connect(g);
+    g.connect(out);
+    o.start(now);
+    o.stop(now + 0.06);
+  }
+
+  playExplosion(size = 1.0, pan = 0, key = 'exp') {
+    const mult = clamp(size, 0.5, 2.2);
+    if (!this._enabled || !this._canPlay(`exp:${key}`, mult > 1.3 ? 0.08 : 0.04)) return;
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const out = this._spatialNode(pan, 'sfx');
+    const now = ctx.currentTime;
+    const dur = 0.24 * mult;
+
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(145 / Math.sqrt(mult), now);
+    sub.frequency.exponentialRampToValueAtTime(28, now + dur);
+    sg.gain.setValueAtTime(0.32 * Math.min(1.4, mult), now);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.04);
+    sub.connect(sg);
+    sg.connect(out);
+    sub.start(now);
+    sub.stop(now + dur + 0.05);
+
+    if (this._noiseBuffer) {
+      const n = ctx.createBufferSource();
+      n.buffer = this._noiseBuffer;
+      n.playbackRate.value = 0.72 + Math.random() * 0.25;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1100, now);
+      lp.frequency.exponentialRampToValueAtTime(160, now + dur);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.36 * Math.min(1.3, mult), now);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      n.connect(lp);
+      lp.connect(ng);
+      ng.connect(out);
+      n.start(now, Math.random() * 1.2, dur + 0.03);
+    }
+  }
+
+  playBossAlert() {
+    if (!this._enabled || !this._canPlay('boss_alert', 0.8)) return;
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const out = this.buses.events || this.masterGain;
+    const now = ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      const t = now + i * 0.28;
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(260, t);
+      o.frequency.linearRampToValueAtTime(520, t + 0.12);
+      o.frequency.linearRampToValueAtTime(240, t + 0.24);
+      g.gain.setValueAtTime(0.14, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      o.connect(g);
+      g.connect(out);
+      o.start(t);
+      o.stop(t + 0.26);
+    }
+  }
 }
 
 export const sound = new SoundEngine();

@@ -5,32 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <title>Shadow Arena 3D — DATM Gate</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-size='36' font-weight='900' fill='%23f59e0b' font-family='sans-serif'%3ED%3C/text%3E%3C/svg%3E" />
+    <title>DATM Contra 2D — Run &amp; Gun Warzone</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-size='36' font-weight='900' fill='%23f59e0b' font-family='sans-serif'%3EC%3C/text%3E%3C/svg%3E" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="./src/style.css" />
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "./vendor/three/build/three.module.js",
-          "three/examples/jsm/": "./vendor/three/examples/jsm/",
-          "cannon-es": "./vendor/cannon-es/cannon-es.js"
-        }
-      }
-    </script>
   </head>
   <body>
     <div id="app-stage">
       <canvas id="game-canvas"></canvas>
 
-      <!-- Shadow Fight 2.5D Match HUD -->
+      <!-- 2D Contra Match HUD -->
       <div id="hud" class="hidden">
         <div class="fight-hud-top">
           <!-- Player 1 Meter -->
           <div class="fighter-hud left">
             <div class="fighter-meta">
               <span id="p1-name" class="fighter-name">P1 · NARUTO</span>
-              <span class="round-dots" id="p1-dots">○ ○ ○</span>
+              <span class="round-dots" id="p1-dots">★★★★★ (5)</span>
             </div>
             <div class="hp-bar-outer p1-skew">
               <div id="p1-hp-trail" class="hp-trail"></div>
@@ -38,18 +29,18 @@
             </div>
             <div class="sub-meters">
               <div class="super-wrap"><div id="p1-super" class="super-fill"></div></div>
-              <span id="p1-super-tag" class="super-tag">SHADOW 25%</span>
+              <span id="p1-super-tag" class="super-tag">[N] 30%</span>
             </div>
           </div>
 
-          <!-- Center Round Clock & Quick Toggles -->
+          <!-- Center Clock / Score & Quick Toggles -->
           <div class="hud-center-clock">
-            <div id="hud-round-label" class="round-label">ROUND 1</div>
-            <div id="hud-timer" class="round-clock">2:30</div>
+            <div id="hud-round-label" class="round-label">CONTRA CAMPAIGN</div>
+            <div id="hud-timer" class="round-clock">00000</div>
             <div class="hud-mini-actions">
               <span id="hud-net-pill" class="net-pill hidden">ROOM · --ms</span>
-              <button id="btn-hud-style" class="pill-btn" title="Switch 3D / Shadow Silhouette Style">3D Mode</button>
-              <button id="btn-hud-sfx" class="pill-btn active" title="Character & Fight SFX On/Off">SFX: ON</button>
+              <button id="btn-hud-style" class="pill-btn" title="Switch 2D Arcade / Retro 8-Bit CRT Style">2D HD</button>
+              <button id="btn-hud-sfx" class="pill-btn active" title="Contra SFX & Weapons On/Off">SFX: ON</button>
               <button id="btn-hud-fullscreen" class="pill-btn" title="Toggle Fullscreen (Esc)">Full</button>
               <button id="btn-hud-landscape" class="pill-btn hidden" title="Toggle Mobile Landscape View">Landscape</button>
               <button id="btn-touch-toggle" class="pill-btn" title="Toggle Touch Controls">Touch</button>
@@ -57,18 +48,18 @@
             </div>
           </div>
 
-          <!-- Player 2 Meter -->
+          <!-- Player 2 / Boss Meter -->
           <div class="fighter-hud right">
             <div class="fighter-meta">
-              <span class="round-dots" id="p2-dots">○ ○ ○</span>
-              <span id="p2-name" class="fighter-name">P2 · ITACHI</span>
+              <span class="round-dots" id="p2-dots">WAVE</span>
+              <span id="p2-name" class="fighter-name">DATM MISSION</span>
             </div>
             <div class="hp-bar-outer p2-skew">
               <div id="p2-hp-trail" class="hp-trail"></div>
               <div id="p2-hp-fill" class="hp-fill p2"></div>
             </div>
             <div class="sub-meters">
-              <span id="p2-super-tag" class="super-tag">SHADOW 25%</span>
+              <span id="p2-super-tag" class="super-tag">DIST 0%</span>
               <div class="super-wrap"><div id="p2-super" class="super-fill"></div></div>
             </div>
           </div>
@@ -76,24 +67,23 @@
 
         <div id="combo-p1" class="combo-pop left hidden">2 HIT!</div>
         <div id="combo-p2" class="combo-pop right hidden">2 HIT!</div>
-        <div id="center-banner" class="center-banner hidden">FIGHT!</div>
+        <div id="center-banner" class="center-banner hidden">DATM WARZONE!</div>
         <div id="toast-msg" class="toast-msg hidden"></div>
 
         <!-- PC Controls Bar -->
         <div id="pc-hints" class="pc-hints">
-          <span>Move: <kbd>A</kbd><kbd>D</kbd></span>
-          <span>Dash: <kbd>2×A/D</kbd></span>
-          <span>Crouch: <kbd>S</kbd></span>
-          <span>Jump: <kbd>W</kbd>/<kbd>Space</kbd></span>
-          <span>Punch / Uppercut: <kbd>J</kbd> / <kbd>S+J</kbd></span>
-          <span>Kick / Sweep: <kbd>K</kbd> / <kbd>S+K</kbd></span>
-          <span>Shadow (50%+): <kbd>L</kbd></span>
-          <span>Block: <kbd>F</kbd></span>
+          <span>Run: <kbd>A</kbd><kbd>D</kbd></span>
+          <span>Aim Up / Prone: <kbd>W</kbd> / <kbd>S</kbd></span>
+          <span>Drop Platform: <kbd>S</kbd>+<kbd>Space</kbd></span>
+          <span>Fire (Hold): <kbd>J</kbd>/<kbd>Z</kbd></span>
+          <span>Jump: <kbd>Space</kbd>/<kbd>K</kbd></span>
+          <span>Aim Lock: <kbd>F</kbd>/<kbd>Shift</kbd></span>
+          <span>Surge (50%+): <kbd>L</kbd></span>
           <span>Fullscreen: <kbd>Esc</kbd></span>
           <span>Menu: <kbd>P</kbd></span>
         </div>
 
-        <!-- Mobile Virtual Fighting Controls -->
+        <!-- Mobile Virtual Contra Controls -->
         <div id="touch-controls" class="touch-controls hidden">
           <div id="joystick-zone" class="joystick-zone">
             <div id="joystick-base" class="joystick-base">
@@ -101,11 +91,11 @@
             </div>
           </div>
           <div class="fight-pad">
-            <button id="touch-jump" class="f-btn f-jump">JUMP</button>
-            <button id="touch-block" class="f-btn f-block">BLOCK</button>
-            <button id="touch-punch" class="f-btn f-punch">PUNCH</button>
-            <button id="touch-kick" class="f-btn f-kick">KICK</button>
-            <button id="touch-special" class="f-btn f-special">SHADOW</button>
+            <button id="touch-jump" class="f-btn f-jump">PRONE</button>
+            <button id="touch-block" class="f-btn f-block">LOCK</button>
+            <button id="touch-punch" class="f-btn f-punch">FIRE</button>
+            <button id="touch-kick" class="f-btn f-kick">JUMP</button>
+            <button id="touch-special" class="f-btn f-special">SURGE</button>
           </div>
         </div>
       </div>
@@ -116,7 +106,7 @@
         <div class="loading-video-vignette"></div>
 
         <div class="loading-top-bar">
-          <div class="badge">SHADOW FIGHT 2.5D · DATM GATE ARENA</div>
+          <div class="badge">CONTRA 2D ARCADE · DATM GATE WARZONE</div>
           <div class="author-intro">
             <span class="author-intro-label">Game Author Intro</span>
             <a id="btn-loading-author" class="author-btn" href="https://github.com/froxyop-glitch" target="_blank" rel="noopener noreferrer" role="button" title="Visit Subhadip Sengupta on GitHub">
@@ -126,34 +116,34 @@
         </div>
 
         <div class="panel loading-dock">
-          <h1 class="loading-title">Shadow Arena: Heroes of the DATM Gate</h1>
+          <h1 class="loading-title">DATM Contra 2D: Run &amp; Gun Heroes</h1>
           <div class="video-controls-row">
             <button id="btn-video-play" type="button" class="pill-btn active" title="Play / Pause Intro Video">⏸ Pause</button>
             <button id="btn-video-sound" type="button" class="pill-btn" title="Unmute Intro Video Audio">🔇 Unmute Sound</button>
             <input id="loading-seek" type="range" class="video-seek" min="0" max="100" step="0.1" value="0" aria-label="Seek intro video" />
             <span id="video-time-label" class="video-time">0:00 / 0:25</span>
           </div>
-          <p id="loading-text" class="loading-status">Loading DATM Campus Gate &amp; rigged shadow fighters…</p>
+          <p id="loading-text" class="loading-status">Arming 2D Contra Heroes &amp; DATM Gate Sectors…</p>
           <div class="progress-bar"><div id="loading-bar" class="progress-fill"></div></div>
           <div class="loading-actions-row">
-            <button id="btn-enter-lobby" type="button" class="primary-btn cta-full" disabled>Loading 3D Arena… 0%</button>
+            <button id="btn-enter-lobby" type="button" class="primary-btn cta-full" disabled>Arming Contra Arsenal… 0%</button>
           </div>
           <footer class="site-footer">
             <span>Author: <a class="footer-author-link" href="https://github.com/froxyop-glitch" target="_blank" rel="noopener noreferrer"><strong>Subhadip Sengupta</strong></a></span>
             <span>·</span>
-            <span>3-Win Match · 2:30 Per Round</span>
+            <span>Campaign Co-op &amp; 1v1 Gunfight · 60 FPS</span>
           </footer>
         </div>
       </div>
 
-      <!-- Shadow Lobby (Intro & Match Setup) -->
+      <!-- Contra 2D Lobby -->
       <div id="menu-screen" class="overlay hidden">
         <div class="panel panel-wide shinobi-panel">
-          <div class="badge">DATM CAMPUS MAT · SOLO &amp; 1V1 ROOM ID</div>
-          <h1>Shadow Arena: DATM Gate</h1>
-          <p class="subtitle">Interactive Shadow-Fight combat inside the 3D DATM Gate arena. Fight Solo against AI or battle anyone 1v1 using a Room ID.</p>
+          <div class="badge">2D CONTRA RUN &amp; GUN · CAMPAIGN &amp; 1V1 ROOM ID</div>
+          <h1>DATM Contra 2D</h1>
+          <p class="subtitle">Side-scrolling Run &amp; Gun action across the DATM Gate warzone! Grab Spread (S), Laser (L), Machine Gun (M) &amp; Flame (F) capsules or battle 1v1 via Room ID.</p>
 
-          <!-- Author Intro Banner & Interactive Profile Button -->
+          <!-- Author Intro Banner -->
           <div class="author-intro">
             <span class="author-intro-label">Created &amp; Engineered by</span>
             <a id="btn-author-github" class="author-btn" href="https://github.com/froxyop-glitch" target="_blank" rel="noopener noreferrer" role="button" title="Open Subhadip Sengupta's GitHub Profile">
@@ -161,64 +151,77 @@
             </a>
           </div>
 
-          <!-- Stage, Display & Audio Bar -->
+          <!-- Display & Audio Toolbar -->
           <div class="lobby-toolbar">
-            <span class="mat-pill">Mat: DATM Gate</span>
+            <span class="mat-pill">Engine: 2D Arcade 60 FPS</span>
             <button id="btn-menu-intro" class="pill-btn" title="Watch Interactive Intro Video">Intro Video</button>
-            <button id="btn-menu-style" class="pill-btn active">Style: 3D Heroes</button>
-            <button id="btn-menu-sfx" class="pill-btn active">Auto Fight SFX: ON</button>
+            <button id="btn-menu-style" class="pill-btn active">Style: 2D Arcade</button>
+            <button id="btn-menu-sfx" class="pill-btn active">Auto Contra SFX: ON</button>
             <button id="btn-menu-fullscreen" class="pill-btn" title="Toggle Fullscreen on PC (Esc)">Fullscreen (Esc): OFF</button>
             <button id="btn-menu-landscape" class="pill-btn hidden" title="Toggle Mobile Landscape View">Landscape View: ON</button>
           </div>
 
           <!-- Hero Selection -->
-          <div class="section-title">Choose Your Hero</div>
+          <div class="section-title">Choose Your Commando Hero</div>
           <div class="char-select">
             <button class="char-card naruto-card active" data-char="naruto">
-              <div class="char-badge">CHAKRA · FAST</div>
+              <div class="char-badge">AGILE · SOMERSAULT</div>
               <div class="char-title">Naruto Uzumaki</div>
-              <div class="char-desc">Agile shinobi speed · Uppercuts &amp; Flying Kicks · Rasengan Shadow Surge</div>
+              <div class="char-desc">Fast run &amp; high jump · Leaf headband commando · Rasengan Surge Volley</div>
             </button>
             <button class="char-card itachi-card" data-char="itachi">
-              <div class="char-badge">SHARINGAN · POWER</div>
+              <div class="char-badge">TACTICAL · RAPID AIM</div>
               <div class="char-title">Itachi Uchiha</div>
-              <div class="char-desc">Akatsuki duel stance · Extended Sweeps &amp; Kicks · Amaterasu Shadow Surge</div>
+              <div class="char-desc">Akatsuki trench commando · Fast fire cadence · Amaterasu Shadow Barrage</div>
             </button>
             <button class="char-card zyrethia-card" data-char="zyrethia">
-              <div class="char-badge">ONYX GHOSTBLADE · KATANA</div>
+              <div class="char-badge">CYBER-BLADE · TURBO RATE</div>
               <div class="char-title">Zyrethia</div>
-              <div class="char-desc">Armored blademaster · Swift Slashes &amp; Stiletto Kicks · Phantom Edge Surge</div>
+              <div class="char-desc">Onyx ghostblade commando · Top speed &amp; +16% fire rate · Phantom Edge Surge</div>
             </button>
             <button class="char-card doom-card" data-char="doom">
-              <div class="char-badge">LATVERIA · JUGGERNAUT</div>
+              <div class="char-badge">ARMORED · +1 LIFE / +HP</div>
               <div class="char-title">Victor Von Doom</div>
-              <div class="char-desc">Iron-clad monarch · Heavy Gauntlets &amp; Boots · Doom Photon Surge</div>
+              <div class="char-desc">Heavy iron juggernaut · +1 Campaign Life &amp; extra armor · Doom Photon Wave</div>
             </button>
           </div>
 
-          <!-- Streamlined Solo / 1v1 Room ID Switcher -->
+          <!-- Mode Switcher: Campaign Solo / 1v1 Duel AI / Online Room ID -->
           <div class="mode-tabs">
-            <button id="tab-solo" class="mode-tab active">SOLO VS AI</button>
-            <button id="tab-room" class="mode-tab">1V1 ONLINE · ROOM ID</button>
+            <button id="tab-solo" class="mode-tab active">CONTRA CAMPAIGN · SOLO</button>
+            <button id="tab-duel" class="mode-tab">1V1 GUNFIGHT · AI</button>
+            <button id="tab-room" class="mode-tab">ONLINE · ROOM ID</button>
           </div>
 
-          <!-- Solo AI Panel -->
+          <!-- Solo Contra Campaign Panel -->
           <div id="panel-solo" class="mode-panel">
+            <p class="room-hint" style="margin:0 0 8px;">Cross the exploding bridge, storm the DATM Gate, shoot weapon drones (S/L/M/F/B) &amp; destroy the Mecha-DATM Boss!</p>
+            <button id="btn-start-solo" class="primary-btn cta-full">START CONTRA CAMPAIGN · RUN &amp; GUN</button>
+          </div>
+
+          <!-- 1v1 Contra Gunfight Arena vs AI Panel -->
+          <div id="panel-duel" class="mode-panel hidden">
             <div class="diff-row">
               <span class="muted">AI Rank:</span>
               <button class="diff-btn" data-diff="easy">Genin</button>
               <button class="diff-btn active" data-diff="medium">Jonin</button>
               <button class="diff-btn" data-diff="hard">Shadow Kage</button>
             </div>
-            <button id="btn-start-solo" class="primary-btn cta-full">ENTER ARENA · START SOLO DUEL</button>
+            <button id="btn-start-duel" class="primary-btn cta-full">ENTER 1V1 CONTRA GUNFIGHT ARENA</button>
           </div>
 
-          <!-- 1v1 Online Room ID Panel -->
+          <!-- Online Room ID (Co-op Campaign OR 1v1 Duel) Panel -->
           <div id="panel-room" class="mode-panel room-box hidden">
             <div class="room-head">
               <span class="status-dot" id="ws-dot"></span>
-              <strong>1v1 Online Arena (Room ID)</strong>
+              <strong>Online Room ID (Co-op / 1v1 Duel)</strong>
               <span id="net-mode-label" class="net-tag">P2P Global · Any Network</span>
+            </div>
+
+            <div class="diff-row" style="margin-bottom:8px;">
+              <span class="muted">Room Format:</span>
+              <button id="room-mode-coop" class="diff-btn active">2P Co-op Campaign</button>
+              <button id="room-mode-duel" class="diff-btn">1v1 Gunfight Duel</button>
             </div>
 
             <div id="room-idle-controls">
@@ -229,7 +232,7 @@
                   <button id="btn-room-join" class="secondary-btn">Join Room</button>
                 </div>
               </div>
-              <p class="room-hint">Share your generated Room ID with a friend anywhere — no same Wi-Fi needed.</p>
+              <p class="room-hint">Share your generated Room ID with a friend anywhere — works on any network or Netlify.</p>
             </div>
 
             <div id="room-active-controls" class="hidden">
@@ -262,16 +265,16 @@
         </div>
       </div>
 
-      <!-- Match Pause / Settings Modal -->
+      <!-- Match Pause Modal -->
       <div id="pause-screen" class="overlay hidden">
         <div class="panel">
           <h2>Match Menu</h2>
           <div class="menu-btns vertical">
             <button id="btn-resume" class="primary-btn">Resume Fight</button>
             <button id="btn-pause-fullscreen" class="secondary-btn">Fullscreen (Esc): OFF</button>
-            <button id="btn-pause-style" class="secondary-btn">Style: 3D Heroes</button>
-            <button id="btn-sound" class="secondary-btn">Auto Fight SFX: ON</button>
-            <button id="btn-quality" class="secondary-btn">Graphics: High</button>
+            <button id="btn-pause-style" class="secondary-btn">Style: 2D Arcade</button>
+            <button id="btn-sound" class="secondary-btn">Auto Contra SFX: ON</button>
+            <button id="btn-quality" class="secondary-btn">Graphics: Auto Smooth</button>
             <button id="btn-restart" class="secondary-btn">Restart Match</button>
             <button id="btn-mainmenu" class="secondary-btn">Back to Lobby</button>
           </div>
@@ -281,14 +284,14 @@
         </div>
       </div>
 
-      <!-- Match Victory / Rematch Modal -->
+      <!-- Match Victory / Game Over Modal -->
       <div id="end-screen" class="overlay hidden">
         <div class="panel">
-          <div id="end-badge" class="badge">MATCH COMPLETE</div>
-          <h2 id="end-title">NARUTO WINS!</h2>
+          <div id="end-badge" class="badge">MISSION COMPLETE</div>
+          <h2 id="end-title">DATM SECTOR SECURED!</h2>
           <p id="end-summary"></p>
           <div class="menu-btns">
-            <button id="btn-play-again" class="primary-btn">Rematch</button>
+            <button id="btn-play-again" class="primary-btn">Play Again</button>
             <button id="btn-end-menu" class="secondary-btn">Back to Lobby</button>
           </div>
           <footer class="site-footer">

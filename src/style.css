@@ -113,8 +113,8 @@ html, body {
 }
 
 .site-footer {
-  margin-top: 8px;
-  padding-top: 7px;
+  margin-top: 6px;
+  padding-top: 5px;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
   flex-wrap: wrap;
@@ -166,7 +166,7 @@ html, body {
 
 .panel-wide {
   width: min(96vw, 760px);
-  padding: 11px 18px;
+  padding: 9px 18px;
 }
 
 .shinobi-panel {
@@ -241,7 +241,7 @@ h2 {
 }
 
 .char-card {
-  padding: 7px 11px;
+  padding: 6px 10px;
   border-radius: 12px;
   border: 1px solid var(--border-glass);
   background: rgba(255, 255, 255, 0.04);
@@ -312,10 +312,10 @@ h2 {
   line-height: 1.35;
 }
 
-/* Single Streamlined Solo / 1v1 Mode Tabs */
+/* 3-Mode Lobby Tabs */
 .mode-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   margin-bottom: 7px;
 }
