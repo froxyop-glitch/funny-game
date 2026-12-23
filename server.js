@@ -23,6 +23,8 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.mp3': 'audio/mpeg',
   '.m4a': 'audio/mp4',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
   '.ogg': 'audio/ogg',
   '.wav': 'audio/wav',
 };

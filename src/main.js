@@ -8,6 +8,13 @@ const ui = {
   loadingScreen: document.getElementById('loading-screen'),
   loadingBar: document.getElementById('loading-bar'),
   loadingText: document.getElementById('loading-text'),
+  loadingVideo: document.getElementById('loading-video'),
+  btnVideoPlay: document.getElementById('btn-video-play'),
+  btnVideoSound: document.getElementById('btn-video-sound'),
+  loadingSeek: document.getElementById('loading-seek'),
+  videoTimeLabel: document.getElementById('video-time-label'),
+  btnEnterLobby: document.getElementById('btn-enter-lobby'),
+  btnMenuIntro: document.getElementById('btn-menu-intro'),
   menuScreen: document.getElementById('menu-screen'),
   pauseScreen: document.getElementById('pause-screen'),
   endScreen: document.getElementById('end-screen'),
@@ -540,6 +547,148 @@ ui.btnEndMenu?.addEventListener('click', () => {
 });
 
 // Initialize room capability detection and auto-join ?room=CODE links
+let introAutoDismissed = false;
+let assetsAreReady = false;
+let introReplayMode = false;
+
+function formatVideoTime(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  const m = Math.floor(s / 60);
+  const r = String(s % 60).padStart(2, '0');
+  return `${m}:${r}`;
+}
+
+function syncIntroVideoControls() {
+  const vid = ui.loadingVideo;
+  if (!vid) return;
+  if (ui.btnVideoPlay) {
+    ui.btnVideoPlay.textContent = vid.paused ? '▶ Play' : '⏸ Pause';
+    ui.btnVideoPlay.classList.toggle('active', !vid.paused);
+  }
+  if (ui.btnVideoSound) {
+    ui.btnVideoSound.textContent = vid.muted ? '🔇 Unmute Sound' : '🔊 Sound ON';
+    ui.btnVideoSound.classList.toggle('active', !vid.muted);
+  }
+}
+
+function enterLobbyFromIntro() {
+  introAutoDismissed = true;
+  if (ui.loadingVideo) {
+    ui.loadingVideo.muted = true;
+    ui.loadingVideo.pause();
+  }
+  syncIntroVideoControls();
+  ui.loadingScreen?.classList.add('hidden');
+  ui.menuScreen?.classList.remove('hidden');
+  game.refreshViewport();
+  sound.unlock();
+  tryEnterMobileLandscape();
+}
+
+function openIntroReplay() {
+  introReplayMode = true;
+  ui.menuScreen?.classList.add('hidden');
+  ui.loadingScreen?.classList.remove('hidden');
+  if (ui.loadingVideo) {
+    ui.loadingVideo.loop = true;
+    ui.loadingVideo.currentTime = 0;
+    ui.loadingVideo.play().catch(() => {});
+  }
+  if (ui.btnEnterLobby && assetsAreReady) {
+    ui.btnEnterLobby.disabled = false;
+    ui.btnEnterLobby.textContent = 'BACK TO LOBBY →';
+  }
+  syncIntroVideoControls();
+}
+
+if (ui.loadingVideo) {
+  const vid = ui.loadingVideo;
+  const updateSeekUi = () => {
+    const dur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 25;
+    if (ui.loadingSeek) {
+      ui.loadingSeek.value = String((vid.currentTime / dur) * 100);
+    }
+    if (ui.videoTimeLabel) {
+      ui.videoTimeLabel.textContent = `${formatVideoTime(vid.currentTime)} / ${formatVideoTime(dur)}`;
+    }
+  };
+
+  vid.addEventListener('timeupdate', updateSeekUi);
+  vid.addEventListener('loadedmetadata', updateSeekUi);
+  vid.addEventListener('play', syncIntroVideoControls);
+  vid.addEventListener('pause', syncIntroVideoControls);
+  vid.addEventListener('volumechange', syncIntroVideoControls);
+
+  vid.addEventListener('ended', () => {
+    if (assetsAreReady && !introReplayMode && !introAutoDismissed) {
+      enterLobbyFromIntro();
+    }
+  });
+
+  // Clicking anywhere on the intro video unlocks sound on first tap or toggles play/pause afterward
+  vid.addEventListener('click', () => {
+    sound.unlock();
+    if (vid.muted) {
+      vid.muted = false;
+      if (vid.paused) vid.play().catch(() => {});
+    } else if (vid.paused) {
+      vid.play().catch(() => {});
+    } else {
+      vid.pause();
+    }
+    syncIntroVideoControls();
+  });
+}
+
+ui.btnVideoPlay?.addEventListener('click', () => {
+  const vid = ui.loadingVideo;
+  if (!vid) return;
+  sound.unlock();
+  if (vid.paused) vid.play().catch(() => {});
+  else vid.pause();
+  syncIntroVideoControls();
+});
+
+ui.btnVideoSound?.addEventListener('click', () => {
+  const vid = ui.loadingVideo;
+  if (!vid) return;
+  sound.unlock();
+  vid.muted = !vid.muted;
+  if (!vid.muted && vid.paused) vid.play().catch(() => {});
+  syncIntroVideoControls();
+});
+
+ui.loadingSeek?.addEventListener('input', () => {
+  const vid = ui.loadingVideo;
+  if (!vid) return;
+  const dur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 25;
+  vid.currentTime = (Number(ui.loadingSeek.value) / 100) * dur;
+});
+
+ui.btnEnterLobby?.addEventListener('click', () => {
+  sound.playSwitch();
+  enterLobbyFromIntro();
+});
+
+ui.btnMenuIntro?.addEventListener('click', () => {
+  sound.playSwitch();
+  openIntroReplay();
+});
+
+syncIntroVideoControls();
+
+ui.onReady = () => {
+  assetsAreReady = true;
+  if (ui.btnEnterLobby) {
+    ui.btnEnterLobby.disabled = false;
+    ui.btnEnterLobby.textContent = introReplayMode ? 'BACK TO LOBBY →' : 'ENTER SHADOW ARENA →';
+  }
+  const hasAutoRoom = Boolean(new URLSearchParams(location.search).get('room'));
+  if (hasAutoRoom) {
+    enterLobbyFromIntro();
+  }
+};
+
 (async () => {
   await net.connect().catch(() => {});
 

@@ -102,6 +102,10 @@ const SURFACE_PHYSICS = {
   gravel: { accel: 29, decel: 32, traction: 0.85 },
 };
 
+const ROUND_SECONDS = 150;
+const ROUNDS_TO_WIN = 3;
+const BASE_MAX_HP = 240;
+
 const FIXED_DT = 1 / 60;
 const PHYS_GROUP_GROUND = 1;
 const PHYS_GROUP_FIGHTER = 2;
@@ -671,6 +675,9 @@ export class ShadowDuelGame {
     const setProg = (pct, msg) => {
       if (this.ui.loadingBar) this.ui.loadingBar.style.width = `${pct}%`;
       if (this.ui.loadingText) this.ui.loadingText.textContent = msg;
+      if (this.ui.btnEnterLobby && pct < 100) {
+        this.ui.btnEnterLobby.textContent = `Loading 3D Arena… ${pct}%`;
+      }
     };
 
     setProg(14, 'Loading Draco-compressed DATM Courtyard, Foliage & Terrain…');
@@ -705,11 +712,15 @@ export class ShadowDuelGame {
     await this.setupMatchFighters('naruto', 'itachi');
     this.gameState = 'menu';
     sound.setAmbienceActive(true, this.shadowStyle === 'shadow');
-    setProg(100, 'Ready!');
-    this.ui.loadingScreen.classList.add('hidden');
-    this.ui.menuScreen.classList.remove('hidden');
+    setProg(100, '3D Fighters & DATM Gate Ready — Enjoy Intro Video or Enter Arena!');
     this._snapCameraImmediate();
     this._animate();
+    if (typeof this.ui.onReady === 'function') {
+      this.ui.onReady();
+    } else {
+      this.ui.loadingScreen.classList.add('hidden');
+      this.ui.menuScreen.classList.remove('hidden');
+    }
   }
 
   _makeContactShadowTexture() {
@@ -823,8 +834,8 @@ export class ShadowDuelGame {
       pos: new THREE.Vector3(spawnX, 0, ARENA.laneZ),
       vel: new THREE.Vector3(),
       yaw: slot === 1 ? Math.PI * 0.44 : -Math.PI * 0.44,
-      hp: 100,
-      maxHp: 100,
+      hp: BASE_MAX_HP,
+      maxHp: BASE_MAX_HP,
       superMeter: 25,
       onGround: true,
       coyoteTimer: 0.11,
@@ -950,8 +961,8 @@ export class ShadowDuelGame {
 
   _beginRound(r) {
     this.round = r;
-    this.roundTimer = 99;
-    this._timerBroadcastSec = 99;
+    this.roundTimer = ROUND_SECONDS;
+    this._timerBroadcastSec = ROUND_SECONDS;
     this.roundPhase = 'intro';
     this.phaseTimer = 1.3;
     this._resetRoundPositions();
@@ -1117,6 +1128,7 @@ export class ShadowDuelGame {
         y: Number(msg.y),
         yaw: Number(msg.yaw),
         hp: Number(msg.hp),
+        maxHp: Number(msg.mhp || BASE_MAX_HP),
         superMeter: Number(msg.sup),
         blocking: Boolean(msg.blk),
         crouch: Boolean(msg.cr),
@@ -1937,6 +1949,7 @@ export class ShadowDuelGame {
       while (dYaw < -Math.PI) dYaw += Math.PI * 2;
       rf.yaw += dYaw * blend;
       rf.hp = t.hp;
+      rf.maxHp = t.maxHp || BASE_MAX_HP;
       rf.superMeter = t.superMeter;
       rf.blocking = t.blocking;
       rf.crouch = t.crouch;
@@ -1978,6 +1991,7 @@ export class ShadowDuelGame {
       y: Number(me.pos.y.toFixed(3)),
       yaw: Number(me.yaw.toFixed(3)),
       hp: Math.round(me.hp),
+      mhp: me.maxHp,
       sup: Math.round(me.superMeter),
       blk: me.blocking ? 1 : 0,
       cr: me.crouch ? 1 : 0,
@@ -2169,8 +2183,8 @@ export class ShadowDuelGame {
     const [f1, f2] = this.fighters;
     if (!f1 || !f2) return;
 
-    const p1Pct = `${Math.max(0, Math.min(100, f1.hp))}%`;
-    const p2Pct = `${Math.max(0, Math.min(100, f2.hp))}%`;
+    const p1Pct = `${Math.max(0, Math.min(100, (f1.hp / Math.max(1, f1.maxHp)) * 100))}%`;
+    const p2Pct = `${Math.max(0, Math.min(100, (f2.hp / Math.max(1, f2.maxHp)) * 100))}%`;
     if (this.ui.p1HpFill) this.ui.p1HpFill.style.width = p1Pct;
     if (this.ui.p1HpTrail) this.ui.p1HpTrail.style.width = p1Pct;
     if (this.ui.p2HpFill) this.ui.p2HpFill.style.width = p2Pct;
@@ -2186,10 +2200,21 @@ export class ShadowDuelGame {
       this.ui.touchSpecial.classList.toggle('ready', me.superMeter >= 50);
     }
 
-    if (this.ui.p1Dots) this.ui.p1Dots.textContent = `${this.p1Wins >= 1 ? '●' : '○'} ${this.p1Wins >= 2 ? '●' : '○'}`;
-    if (this.ui.p2Dots) this.ui.p2Dots.textContent = `${this.p2Wins >= 2 ? '●' : '○'} ${this.p2Wins >= 1 ? '●' : '○'}`;
+    const renderDots = (wins, reverse = false) => {
+      const arr = [];
+      for (let i = 1; i <= ROUNDS_TO_WIN; i++) arr.push(wins >= i ? '●' : '○');
+      if (reverse) arr.reverse();
+      return arr.join(' ');
+    };
+    if (this.ui.p1Dots) this.ui.p1Dots.textContent = renderDots(this.p1Wins, false);
+    if (this.ui.p2Dots) this.ui.p2Dots.textContent = renderDots(this.p2Wins, true);
     if (this.ui.hudRoundLabel) this.ui.hudRoundLabel.textContent = `ROUND ${this.round}`;
-    if (this.ui.hudTimer) this.ui.hudTimer.textContent = String(Math.max(0, Math.ceil(this.roundTimer)));
+    if (this.ui.hudTimer) {
+      const totalSec = Math.max(0, Math.ceil(this.roundTimer));
+      const m = Math.floor(totalSec / 60);
+      const s = String(totalSec % 60).padStart(2, '0');
+      this.ui.hudTimer.textContent = `${m}:${s}`;
+    }
 
     if (this.ui.comboP1) {
       this.ui.comboP1.classList.toggle('hidden', f1.comboCount < 2);
@@ -2266,7 +2291,7 @@ export class ShadowDuelGame {
               round: this.round,
               p1Wins: this.p1Wins,
               p2Wins: this.p2Wins,
-              timer: 99,
+              timer: ROUND_SECONDS,
             });
           }
         }
@@ -2293,8 +2318,8 @@ export class ShadowDuelGame {
       } else if (this.roundPhase === 'ko_wait') {
         this.phaseTimer -= rawDt;
         if (this.phaseTimer <= 0 && (this.mode !== 'wifi' || this.mySlot === 1)) {
-          if (this.p1Wins >= 2 || this.p2Wins >= 2) {
-            const wSlot = this.p1Wins >= 2 ? 1 : 2;
+          if (this.p1Wins >= ROUNDS_TO_WIN || this.p2Wins >= ROUNDS_TO_WIN) {
+            const wSlot = this.p1Wins >= ROUNDS_TO_WIN ? 1 : 2;
             if (this.mode === 'wifi') {
               this.net.send({
                 type: 'round_sync',
@@ -2317,7 +2342,7 @@ export class ShadowDuelGame {
                 round: nextR,
                 p1Wins: this.p1Wins,
                 p2Wins: this.p2Wins,
-                timer: 99,
+                timer: ROUND_SECONDS,
                 phase: 'fighting',
               });
             }

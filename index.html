@@ -30,7 +30,7 @@
           <div class="fighter-hud left">
             <div class="fighter-meta">
               <span id="p1-name" class="fighter-name">P1 · NARUTO</span>
-              <span class="round-dots" id="p1-dots">○ ○</span>
+              <span class="round-dots" id="p1-dots">○ ○ ○</span>
             </div>
             <div class="hp-bar-outer p1-skew">
               <div id="p1-hp-trail" class="hp-trail"></div>
@@ -45,7 +45,7 @@
           <!-- Center Round Clock & Quick Toggles -->
           <div class="hud-center-clock">
             <div id="hud-round-label" class="round-label">ROUND 1</div>
-            <div id="hud-timer" class="round-clock">99</div>
+            <div id="hud-timer" class="round-clock">2:30</div>
             <div class="hud-mini-actions">
               <span id="hud-net-pill" class="net-pill hidden">ROOM · --ms</span>
               <button id="btn-hud-style" class="pill-btn" title="Switch 3D / Shadow Silhouette Style">3D Mode</button>
@@ -60,7 +60,7 @@
           <!-- Player 2 Meter -->
           <div class="fighter-hud right">
             <div class="fighter-meta">
-              <span class="round-dots" id="p2-dots">○ ○</span>
+              <span class="round-dots" id="p2-dots">○ ○ ○</span>
               <span id="p2-name" class="fighter-name">P2 · ITACHI</span>
             </div>
             <div class="hp-bar-outer p2-skew">
@@ -110,23 +110,38 @@
         </div>
       </div>
 
-      <!-- Loading Intro Screen -->
-      <div id="loading-screen" class="overlay">
-        <div class="panel">
+      <!-- Interactive Video Loading Screen -->
+      <div id="loading-screen" class="overlay loading-video-overlay">
+        <video id="loading-video" class="loading-video-bg" src="./assets/loading_intro.mp4" autoplay muted playsinline preload="auto"></video>
+        <div class="loading-video-vignette"></div>
+
+        <div class="loading-top-bar">
           <div class="badge">SHADOW FIGHT 2.5D · DATM GATE ARENA</div>
-          <h1>Shadow Arena: Heroes of the DATM Gate</h1>
           <div class="author-intro">
             <span class="author-intro-label">Game Author Intro</span>
             <a id="btn-loading-author" class="author-btn" href="https://github.com/froxyop-glitch" target="_blank" rel="noopener noreferrer" role="button" title="Visit Subhadip Sengupta on GitHub">
               <span class="author-dot"></span> Subhadip Sengupta ↗
             </a>
           </div>
-          <p id="loading-text">Loading DATM Campus Gate &amp; rigged shadow fighters…</p>
+        </div>
+
+        <div class="panel loading-dock">
+          <h1 class="loading-title">Shadow Arena: Heroes of the DATM Gate</h1>
+          <div class="video-controls-row">
+            <button id="btn-video-play" type="button" class="pill-btn active" title="Play / Pause Intro Video">⏸ Pause</button>
+            <button id="btn-video-sound" type="button" class="pill-btn" title="Unmute Intro Video Audio">🔇 Unmute Sound</button>
+            <input id="loading-seek" type="range" class="video-seek" min="0" max="100" step="0.1" value="0" aria-label="Seek intro video" />
+            <span id="video-time-label" class="video-time">0:00 / 0:25</span>
+          </div>
+          <p id="loading-text" class="loading-status">Loading DATM Campus Gate &amp; rigged shadow fighters…</p>
           <div class="progress-bar"><div id="loading-bar" class="progress-fill"></div></div>
+          <div class="loading-actions-row">
+            <button id="btn-enter-lobby" type="button" class="primary-btn cta-full" disabled>Loading 3D Arena… 0%</button>
+          </div>
           <footer class="site-footer">
-            <span>Author: <strong>Subhadip Sengupta</strong></span>
+            <span>Author: <a class="footer-author-link" href="https://github.com/froxyop-glitch" target="_blank" rel="noopener noreferrer"><strong>Subhadip Sengupta</strong></a></span>
             <span>·</span>
-            <a href="https://github.com/froxyop-glitch" target="_blank" rel="noopener noreferrer">github.com/froxyop-glitch</a>
+            <span>3-Win Match · 2:30 Per Round</span>
           </footer>
         </div>
       </div>
@@ -149,6 +164,7 @@
           <!-- Stage, Display & Audio Bar -->
           <div class="lobby-toolbar">
             <span class="mat-pill">Mat: DATM Gate</span>
+            <button id="btn-menu-intro" class="pill-btn" title="Watch Interactive Intro Video">Intro Video</button>
             <button id="btn-menu-style" class="pill-btn active">Style: 3D Heroes</button>
             <button id="btn-menu-sfx" class="pill-btn active">Auto Fight SFX: ON</button>
             <button id="btn-menu-fullscreen" class="pill-btn" title="Toggle Fullscreen on PC (Esc)">Fullscreen (Esc): OFF</button>
