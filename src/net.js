@@ -397,7 +397,6 @@ export class RoomNetClient {
         this.roomState = {
           code,
           phase: 'lobby',
-          gameMode: opts.gameMode === 'duel' ? 'duel' : 'campaign',
           round: 1,
           p1Wins: 0,
           p2Wins: 0,
@@ -421,18 +420,11 @@ export class RoomNetClient {
     if (this.hasLocalWs && !opts.forceP2P) {
       try {
         await this._connectLocalWs();
-        const wsPayload = {
-          type: 'create_room',
-          charId: safeChar,
-          name: safeName,
-          gameMode: opts.gameMode === 'duel' ? 'duel' : 'campaign',
-          preferredCode: code,
-        };
         if (peerReady) {
-          this.ws?.send(JSON.stringify(wsPayload));
+          this.ws?.send(JSON.stringify({ type: 'create_room', charId: safeChar, name: safeName, preferredCode: code }));
         } else {
           this.transport = 'ws';
-          this.ws?.send(JSON.stringify(wsPayload));
+          this.ws?.send(JSON.stringify({ type: 'create_room', charId: safeChar, name: safeName, preferredCode: code }));
           return;
         }
       } catch {
@@ -651,24 +643,6 @@ export class RoomNetClient {
       return;
     }
     this.send({ type: 'select_char', charId: safeChar });
-  }
-
-  setGameMode(gameMode) {
-    const gm = gameMode === 'duel' ? 'duel' : 'campaign';
-    if (this.transport === 'p2p' && this.slot === 1 && this.roomState) {
-      this.roomState.gameMode = gm;
-      try {
-        this.guestConn?.send({ type: 'room_state', roomState: this.roomState });
-      } catch {}
-      this._emit('room_state', { roomState: this.roomState });
-      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        try {
-          this.ws.send(JSON.stringify({ type: 'set_game_mode', gameMode: gm }));
-        } catch {}
-      }
-      return;
-    }
-    this.send({ type: 'set_game_mode', gameMode: gm });
   }
 
   startMatch() {

@@ -1,4 +1,4 @@
-/** Unified PC (Street Fighter Keyboard + Quarter-Circle Motion) & Mobile (Virtual Stick + 6-Action Pad) input controller. */
+/** Unified PC (Keyboard with Double-Tap Dash + Crouch/Quarter-Circle Hadouken) & Mobile (Virtual Fighting Stick + Buttons) input controller. */
 
 export class FightInputController {
   constructor(ui) {
@@ -60,7 +60,6 @@ export class FightInputController {
         if (e.code === 'KeyP') this._pauseEdge = true;
         if (e.code === 'KeyS' || e.code === 'ArrowDown') this._lastDownAt = performance.now();
         if (e.code === 'KeyJ' || e.code === 'KeyZ') {
-          // Quarter-circle motion shortcut: quick Down + Left/Right then Punch -> Hadouken Fireball!
           const horizHeld = this.keys.has('KeyD') || this.keys.has('KeyA') || this.keys.has('ArrowRight') || this.keys.has('ArrowLeft');
           const notCrouched = !this.keys.has('KeyS') && !this.keys.has('ArrowDown');
           if (horizHeld && notCrouched && performance.now() - this._lastDownAt < 260) {
@@ -176,7 +175,6 @@ export class FightInputController {
 
     bindTap(this.ui.touchPunch, 'punch');
     bindTap(this.ui.touchKick, 'kick');
-    bindTap(this.ui.touchFireball, 'fireball');
     bindTap(this.ui.touchSpecial, 'special');
     bindTap(this.ui.touchJump, 'jump');
 
@@ -205,7 +203,6 @@ export class FightInputController {
   clearEdges() {
     this._edges = { punch: false, kick: false, fireball: false, special: false, jump: false, dash: 0 };
     this._pauseEdge = false;
-    this.touchBlockHeld = false;
   }
 
   consumePauseEdge() {
@@ -250,5 +247,3 @@ export class FightInputController {
     };
   }
 }
-
-export const ContraInputController = FightInputController;

@@ -1,31 +1,32 @@
-# DATM Street Fighter 2D — Arcade Edition
+# Shadow Arena 3D — DATM Gate (High-Quality Character Physics)
 
-A cross-platform **2D Street Fighter–style arcade fighting game** starring **Naruto Uzumaki**, **Itachi Uchiha**, **Zyrethia (The Onyx Ghostblade)**, and **Victor Von Doom** inside the **DATM Campus Gate Dojo**—with **1v1 VS CPU**, a **4-Stage Arcade Ladder**, **1v1 Online Room ID Multiplayer**, **PC Fullscreen (`Esc`)**, and **Mobile Landscape View Mode**.
+A cross-platform **3D Street Fighter / Shadow Fight–inspired martial arts fighting game** featuring **Naruto Uzumaki**, **Itachi Uchiha**, **Zyrethia (The Onyx Ghostblade)**, and **Victor Von Doom** inside a 3D Draco-compressed **DATM Campus Gate** arena—powered by **Cannon-es rigid-body physics**, **3D procedural skeletal character physics** (cloth/cloak chains, landing hip-knee absorption, spine/neck impact whip, head tracking, and active ragdoll KO reactions), **PC Fullscreen (`Esc`)**, **Mobile Landscape View Mode**, and **1v1 Online Room ID Multiplayer**.
 
 **Author:** [Subhadip Sengupta](https://github.com/froxyop-glitch)
 
-![DATM Street Fighter 2D](docs/screenshots/arena-pc.png)
+![Shadow Arena at DATM Gate](docs/screenshots/arena-pc.png)
 
 ## Screenshots
 
-| Street Fighter 2D Lobby | Night CRT Dojo Style | Mobile 6-Button Arcade Pad |
+| Shinobi Shadow Lobby | Shadow Silhouette Mode | Mobile Touch Controls |
 | :---: | :---: | :---: |
-| ![Street Fighter Lobby](docs/screenshots/lobby.png) | ![Night CRT Mode](docs/screenshots/arena-shadow.png) | ![Mobile Touch Controls](docs/screenshots/arena-mobile.png) |
+| ![Shadow Lobby](docs/screenshots/lobby.png) | ![Shadow Silhouette](docs/screenshots/arena-shadow.png) | ![Mobile Controls](docs/screenshots/arena-mobile.png) |
 
 ---
 
 ## Features
 
-- **Playable 2D Arcade Fighters (Articulated Sprites & Keyframe Moves):**
-  - **Naruto Uzumaki** — agile rushdown, rising Shoryuken uppercut, Rasengan Hadouken, and Super Wave.
-  - **Itachi Uchiha** — zoning specialist with crimson Katon fireballs, long roundhouse kick, and Amaterasu Super.
-  - **Zyrethia** — fastest dash & walk speed, onyx Sonic Crescent projectile, and swift combos.
-  - **Victor Von Doom** — heavy-hitting juggernaut with top punch/throw damage and Latverian Photon Shot.
-- **Authentic Street Fighter Mechanics:**
-  - **Full Move Set:** Jab/Straight (`J`), Rising Dragon Uppercut (`S + J`), Roundhouse Kick (`K`), Crouching Sweep Knockdown (`S + K`), Overhead Jump Kick (`Air + K`), Hadouken Fireball (`H`/`U` or quarter-circle `↓ → J`), Close Throw (`Forward + J`), Hold Back to Block (with high/low sweep & overhead mixups), Fireball Clashes, Hit-Stop impact freeze frames, Counter Hit bonuses, and Super Combo freeze-flash blasts (`L` at 50%+ meter).
-  - **Match Format:** First to **3 round wins** (`○ ○ ○`), **`2:30`** (`150s`) per round, `240` HP per fighter, plus **4-Stage Arcade Tournament Ladder** and **1v1 Online Room ID Multiplayer** (PeerJS WebRTC P2P + local `/ws` relay).
-- **Smooth 60–144+ Hz 2D Engine:** Fixed `1/60s` deterministic combat physics with sub-frame render interpolation, pooled Hadouken/spark/popup objects, cached HUD updates, and toggleable **2D Arcade Sunset** / **Night CRT Dojo** styles.
-- **Interactive Video Intro & Spatial Audio:** Fullscreen `loading_intro.mp4` with play/pause/mute/seek controls, `sfx_start.mp3` & `sfx_win.mp3`, multi-bus Web Audio spatial SFX (fireballs, Super flash chime, hits, blocks, clashes, footsteps), PC `Esc` fullscreen, and mobile portrait-to-landscape view mode.
+- **Playable Rigged 3D Heroes:**
+  - **Naruto Uzumaki** (`char_naruto.glb`) — agile movement, dashes, rising uppercuts, chakra Hadouken blast, and Rasengan Shadow Surge.
+  - **Itachi Uchiha** (`char_itachi.glb`) — extended kicks, crouching sweeps, simulated Akatsuki trenchcoat hemline physics, and Amaterasu Shadow Surge.
+  - **Zyrethia — The Onyx Ghostblade** (`char_zyrethia.glb`) — armored cyber-onyx blademaster with swift slashes, stiletto high kicks, and Phantom Edge Surge.
+  - **Victor Von Doom** (`char_doom.glb`) — iron-clad juggernaut with Mixamo-rigged dynamic green cape chain simulation, heavy gauntlets, and Doom Photon Surge.
+- **High-Quality 3D Character Physics (`src/characterPhysics.js` + `cannon-es`):**
+  - **Skeletal Secondary Physics (`CharacterPhysicsRig`):** World-space conjugated spring-damper simulation layered cleanly post-animation across `Hips`, `Spine`, `Spine1`, `Neck`, `Head`, limbs, **Doom's multi-link `Cloak.*` cape chains**, and **Itachi's `Hemline_*` coat chains**.
+  - **Landing Absorption, Whiplash & Active Ragdoll:** Hip drop + bilateral `Thigh`/`Shin` knee-flex springs on landings, acceleration & dash torso leans, head look-at tracking, directional upper-body/neck whiplash on high impacts, limb flailing during juggle/KO knockdowns, and live 3D bone-socket (`Hand.R` / `Foot.R`) strike spark emission.
+  - **Decoupled 60 Hz Physics & Street Fighter Combat:** Sub-frame render interpolation, compound capsule colliders, surface-aware friction (`concrete`, `wood`, `grass`, `gravel`), **3D Hadouken/Energy Orbs (`H` or `↓→J`) with projectile clashes**, **Close Throw (`Forward + J` up close vs blockers)**, `WALL SLAM! +5`, dynamic crates/cones, and **First to 3 Round Wins (`2:30` / `240 HP`)**.
+- **Interactive Video Loading Intro:** Fullscreen interactive video intro (`loading_intro.mp4`) with live asset progress bar, unmute/play/pause/timeline scrubbing controls, author link, and instant **Enter Shadow Arena** transition.
+- **Draco Realistic DATM Environment & Spatial HRTF Audio:** Multi-file Draco-compressed `.glb` environment kit (`public/assets/env/`), procedural HDR `PMREMGenerator` IBL, atmospheric sky shader, wind foliage, LODs, multi-bus HRTF spatial audio, surface footsteps, and 1v1 WebRTC Room ID + local WS multiplayer.
 
 ---
 
@@ -36,7 +37,7 @@ npm install
 npm run dev
 ```
 
-- Open `http://localhost:5173/` (or deploy `dist/` to Netlify).
+- Open `http://localhost:5173/` (or deploy `dist/` directly to Netlify).
 
 ---
 
@@ -44,13 +45,13 @@ npm run dev
 
 | Action | PC Keyboard | Mobile Touch |
 | :--- | :--- | :--- |
-| **Walk / Hold Back to Block** | `A` / `D` or `Left` / `Right` | Virtual Arcade Stick |
-| **Dash / Backdash** | Double-tap `A` / `D` | Double-flick Stick |
-| **Crouch / Guard Low** | `S` / `Down Arrow` | Stick Down |
-| **Jump** | `Space` / `W` / `Up Arrow` | `JUMP` button or Flick Stick Up |
-| **Punch / Rising Uppercut** | `J` (`S + J` Uppercut) | `PUNCH` button |
-| **Kick / Low Sweep / Jump Kick** | `K` (`S + K` Sweep, Air `K` Overhead) | `KICK` button |
-| **Hadouken Fireball** | `H` / `U` / `I` (or `↓ → J`) | `BLAST` button |
-| **Super Combo (50%+)** | `L` / `C` / `E` | `SUPER` button |
-| **Explicit Block / Close Throw** | `F` / `Shift` · `Forward + J` close | `BLOCK` button |
-| **Fullscreen / Menu** | `Esc` (Fullscreen) · `P` (Menu) | Top HUD `Full` / `Land` / `Menu` |
+| **Move Left / Right** | `A` / `D` or `Left` / `Right` | Left Virtual Stick |
+| **Dash** | Double-tap `A`/`D` or `Left`/`Right` | Double-flick Stick Left/Right |
+| **Crouch / Duck** | `S` / `Down Arrow` | Hold Stick Down |
+| **Jump** | `W` / `Up Arrow` / `Space` | `JUMP` button or Flick Stick Up |
+| **Punch / Uppercut / Throw** | `J` (`S+J` Uppercut · `Forward+J` Close Throw) | `PUNCH` button |
+| **Kick / Low Sweep / Jump Kick** | `K` (`S+K` Sweep · Air `K` Jump Kick) | `KICK` button |
+| **3D Energy Blast (Hadouken)** | `H` / `U` / `I` (or `↓ → J`) | Stick `↓ →` + `PUNCH` |
+| **Shadow Special (50%+)** | `L` / `C` / `E` | `SHADOW` button |
+| **Block** | Hold `F` / `Shift` (or Hold Back vs attacks) | Hold `BLOCK` button |
+| **Fullscreen / Pause Menu** | `Esc` (Fullscreen) · `P` (Menu) | Top HUD `Full` / `Land` / `Menu` |
