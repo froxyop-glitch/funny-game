@@ -123,7 +123,12 @@ export class ShadowDuelGame {
     this.aiDifficulty = 'medium'; // easy | medium | hard
     this.shadowStyle = '3d'; // '3d' | 'shadow'
     this.mySlot = 1;
-    this.highQuality = true;
+    this.isLowEndDevice = this._detectLowPowerDevice();
+    this.qualityMode = 'auto'; // 'auto' | 'high' | 'eco'
+    this.highQuality = !this.isLowEndDevice;
+    this.adaptiveDprCap = this.isLowEndDevice ? 1.05 : 1.5;
+    this.adaptiveShadows = true;
+    this._perfWatchTimer = 0;
 
     this.dracoLoader = new DRACOLoader();
     this.dracoLoader.setDecoderPath('./vendor/draco/gltf/');
@@ -135,6 +140,9 @@ export class ShadowDuelGame {
 
     this.fighters = [null, null];
     this.particles = [];
+    this.particleMesh = null;
+    this._particleDummy = new THREE.Object3D();
+    this._particleCol = new THREE.Color();
     this.rings = [];
     this.contactShadows = [];
     this.lods = [];
@@ -147,7 +155,7 @@ export class ShadowDuelGame {
     this.round = 1;
     this.p1Wins = 0;
     this.p2Wins = 0;
-    this.roundTimer = 99;
+    this.roundTimer = ROUND_SECONDS;
     this.roundPhase = 'intro';
     this.phaseTimer = 0;
     this.hitstop = 0;
@@ -159,15 +167,18 @@ export class ShadowDuelGame {
     this.seenHitSeqs = new Set();
 
     this._netSendAcc = 0;
-    this._timerBroadcastSec = 99;
+    this._timerBroadcastSec = ROUND_SECONDS;
     this._aiDecisionTimer = 0;
     this._aiIntent = { moveX: 0, crouch: false, blocking: false };
 
-    // Critically-damped spring camera state
+    // Critically-damped spring camera state & pre-allocated scratch targets
     this.camPos = new THREE.Vector3(0, 1.85, 7.6);
     this.camLook = new THREE.Vector3(0, 1.35, -0.5);
     this.camVel = new THREE.Vector3();
     this.lookVel = new THREE.Vector3();
+    this._camTargetPos = new THREE.Vector3();
+    this._camTargetLook = new THREE.Vector3();
+    this._hudCache = {};
 
     // Fixed-timestep physics accumulator & performance telemetry
     this.physAccumulator = 0;
@@ -346,6 +357,10 @@ export class ShadowDuelGame {
       kind,
       spawnPos: wPos.clone(),
       spawnQuat: wQuat.clone(),
+      prevPos: wPos.clone(),
+      currPos: wPos.clone(),
+      prevQuat: wQuat.clone(),
+      currQuat: wQuat.clone(),
     });
   }
 
@@ -356,9 +371,22 @@ export class ShadowDuelGame {
       p.body.velocity.set(0, 0, 0);
       p.body.angularVelocity.set(0, 0, 0);
       p.body.wakeUp();
+      p.prevPos.copy(p.spawnPos);
+      p.currPos.copy(p.spawnPos);
+      p.prevQuat.copy(p.spawnQuat);
+      p.currQuat.copy(p.spawnQuat);
       p.mesh.position.copy(p.spawnPos);
       p.mesh.quaternion.copy(p.spawnQuat);
     }
+  }
+
+  _detectLowPowerDevice() {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+    const uaMob = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    const coarse = window.matchMedia?.('(pointer: coarse)')?.matches;
+    const cores = navigator.hardwareConcurrency || 8;
+    const mem = navigator.deviceMemory || 8;
+    return Boolean(uaMob || coarse || cores <= 4 || mem <= 4);
   }
 
   // -------------------------------------------------------------------------
@@ -422,12 +450,12 @@ export class ShadowDuelGame {
   }
 
   _initRendererAndScene() {
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !this.isLowEndDevice, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this._applyQuality();
 
     this.scene = new THREE.Scene();
@@ -501,6 +529,17 @@ export class ShadowDuelGame {
     this.scene.add(this.rimLight);
 
     this._buildProceduralHdrEnvironment();
+    this._initParticlePool();
+  }
+
+  _initParticlePool() {
+    const geo = new THREE.SphereGeometry(0.055, 6, 5);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+    this.particleMesh = new THREE.InstancedMesh(geo, mat, 96);
+    this.particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.particleMesh.frustumCulled = false;
+    this.particleMesh.count = 0;
+    this.scene.add(this.particleMesh);
   }
 
   _getViewportSize() {
@@ -522,17 +561,33 @@ export class ShadowDuelGame {
 
   _applyQuality() {
     const { width, height } = this._getViewportSize();
-    const maxPr = this.highQuality ? 2 : 1.15;
+    let maxPr = this.adaptiveDprCap;
+    let shadowsOn = this.adaptiveShadows;
+    if (this.qualityMode === 'high') {
+      maxPr = 1.75;
+      shadowsOn = true;
+    } else if (this.qualityMode === 'eco') {
+      maxPr = 0.95;
+      shadowsOn = false;
+    }
+    this.highQuality = this.qualityMode !== 'eco';
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPr));
     this.renderer.setSize(width, height, false);
-    this.renderer.shadowMap.enabled = this.highQuality;
+    this.renderer.shadowMap.enabled = shadowsOn;
     if (this.ui.btnQuality) {
-      this.ui.btnQuality.textContent = `Graphics: ${this.highQuality ? 'High' : 'Mobile Eco'}`;
+      const label = this.qualityMode === 'auto' ? 'Auto Smooth' : this.qualityMode === 'high' ? 'High' : 'Mobile Eco';
+      this.ui.btnQuality.textContent = `Graphics: ${label}`;
     }
   }
 
   toggleQuality() {
-    this.highQuality = !this.highQuality;
+    if (this.qualityMode === 'auto') this.qualityMode = 'high';
+    else if (this.qualityMode === 'high') this.qualityMode = 'eco';
+    else this.qualityMode = 'auto';
+    if (this.qualityMode === 'auto') {
+      this.adaptiveDprCap = this.isLowEndDevice ? 1.05 : 1.5;
+      this.adaptiveShadows = true;
+    }
     this._applyQuality();
   }
 
@@ -587,15 +642,17 @@ export class ShadowDuelGame {
   }
 
   _wireEnvironmentKit({ courtyard, foliage, terrain, props }) {
-    // 1. Courtyard hero stage: shadows, frustum culling, static matrix freeze
+    // 1. Courtyard hero stage: shadows limited cleanly to gate archway & foreground (static raycast AO handles outer backdrop)
     const groundKeywords = ['Street_Asphalt', 'Driveway_Checker', 'Courtyard_Floor', 'Zone_WoodDeck', 'Zone_GrassVerge', 'Zone_GravelShoulder', 'Road_Curb'];
+    const nearShadowCasters = ['Gate', 'Canopy', 'Booth', 'Valance'];
     courtyard.scene.traverse((obj) => {
       obj.frustumCulled = true;
       obj.updateMatrix();
       obj.matrixAutoUpdate = false;
       if (obj.isMesh) {
         const isGround = groundKeywords.some((k) => obj.name.includes(k));
-        obj.castShadow = !isGround;
+        const isNearProp = nearShadowCasters.some((k) => obj.name.includes(k));
+        obj.castShadow = !isGround && isNearProp;
         obj.receiveShadow = true;
       }
     });
@@ -607,7 +664,7 @@ export class ShadowDuelGame {
     foliage.scene.traverse((obj) => {
       obj.frustumCulled = true;
       if (obj.isMesh) {
-        obj.castShadow = true;
+        obj.castShadow = false;
         obj.receiveShadow = true;
       }
       if (obj.name.endsWith('_LOD0')) lod0Nodes.push(obj);
@@ -714,6 +771,11 @@ export class ShadowDuelGame {
     sound.setAmbienceActive(true, this.shadowStyle === 'shadow');
     setProg(100, '3D Fighters & DATM Gate Ready — Enjoy Intro Video or Enter Arena!');
     this._snapCameraImmediate();
+    try {
+      this.renderer.compile(this.scene, this.camera);
+    } catch {
+      // Ignore pre-compile fallback
+    }
     this._animate();
     if (typeof this.ui.onReady === 'function') {
       this.ui.onReady();
@@ -832,6 +894,8 @@ export class ShadowDuelGame {
       model,
       body,
       pos: new THREE.Vector3(spawnX, 0, ARENA.laneZ),
+      prevPos: new THREE.Vector3(spawnX, 0, ARENA.laneZ),
+      renderPos: new THREE.Vector3(spawnX, 0, ARENA.laneZ),
       vel: new THREE.Vector3(),
       yaw: slot === 1 ? Math.PI * 0.44 : -Math.PI * 0.44,
       hp: BASE_MAX_HP,
@@ -891,6 +955,8 @@ export class ShadowDuelGame {
     for (const f of this.fighters) {
       const sx = f.slot === 1 ? ARENA.p1SpawnX : ARENA.p2SpawnX;
       f.pos.set(sx, 0, ARENA.laneZ);
+      f.prevPos.copy(f.pos);
+      f.renderPos.copy(f.pos);
       f.vel.set(0, 0, 0);
       f.body.position.set(sx, 0, ARENA.laneZ);
       f.body.velocity.set(0, 0, 0);
@@ -938,6 +1004,12 @@ export class ShadowDuelGame {
     await this.setupMatchFighters(p1Char, p2Char);
     this.fighters[0].superMeter = 25;
     this.fighters[1].superMeter = 25;
+    this._hudCache = {};
+    try {
+      this.renderer.compile(this.scene, this.camera);
+    } catch {
+      // ignore shader compile warm-up
+    }
     sound.unlock();
     sound.setAmbienceActive(true, this.shadowStyle === 'shadow');
 
@@ -2005,35 +2077,37 @@ export class ShadowDuelGame {
   }
 
   _spawnSparks(pos, colorHex, count = 14) {
-    const geo = new THREE.SphereGeometry(0.05, 6, 5);
-    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
     for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.copy(pos);
-      this.scene.add(mesh);
+      if (this.particles.length >= 96) this.particles.shift();
       const ang = Math.random() * Math.PI * 2;
       const spd = 2.0 + Math.random() * 4.8;
       this.particles.push({
-        mesh,
-        vel: new THREE.Vector3(Math.cos(ang) * spd, 1.4 + Math.random() * 4.0, (Math.random() - 0.5) * 2.2),
+        x: pos.x,
+        y: pos.y,
+        z: pos.z,
+        vx: Math.cos(ang) * spd,
+        vy: 1.4 + Math.random() * 4.0,
+        vz: (Math.random() - 0.5) * 2.2,
         life: 0.24 + Math.random() * 0.28,
         grav: 10.5,
+        colorHex,
       });
     }
   }
 
   _spawnDust(pos, dirX = 0, count = 5) {
-    const geo = new THREE.SphereGeometry(0.06, 6, 5);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xd6d3d1, transparent: true, opacity: 0.65 });
     for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.copy(pos);
-      this.scene.add(mesh);
+      if (this.particles.length >= 96) this.particles.shift();
       this.particles.push({
-        mesh,
-        vel: new THREE.Vector3(dirX * (0.8 + Math.random() * 2.0) + (Math.random() - 0.5) * 1.4, 0.4 + Math.random() * 1.2, (Math.random() - 0.5) * 0.8),
+        x: pos.x,
+        y: pos.y,
+        z: pos.z,
+        vx: dirX * (0.8 + Math.random() * 2.0) + (Math.random() - 0.5) * 1.4,
+        vy: 0.4 + Math.random() * 1.2,
+        vz: (Math.random() - 0.5) * 0.8,
         life: 0.22 + Math.random() * 0.18,
         grav: 2.0,
+        colorHex: 0xd6d3d1,
       });
     }
   }
@@ -2057,26 +2131,47 @@ export class ShadowDuelGame {
     if (this.distantTerrainGroup) {
       this.distantTerrainGroup.position.x = -this.camPos.x * 0.14;
     }
+  }
 
-    // Sync Three.js rigid-body prop transforms from Cannon-es world
+  _applyRenderInterpolation(alpha) {
+    const a = THREE.MathUtils.clamp(alpha, 0, 1);
+    for (const f of this.fighters) {
+      if (!f) continue;
+      f.renderPos.lerpVectors(f.prevPos, f.pos, a);
+      f.model.root.position.copy(f.renderPos);
+    }
     for (const p of this.dynProps) {
-      p.mesh.position.set(p.body.position.x, p.body.position.y, p.body.position.z);
-      p.mesh.quaternion.set(p.body.quaternion.x, p.body.quaternion.y, p.body.quaternion.z, p.body.quaternion.w);
+      p.mesh.position.lerpVectors(p.prevPos, p.currPos, a);
+      p.mesh.quaternion.slerpQuaternions(p.prevQuat, p.currQuat, a);
     }
   }
 
   _updateParticles(dt) {
+    if (!this.particleMesh) return;
+    let active = 0;
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
       if (p.life <= 0) {
-        this.scene.remove(p.mesh);
         this.particles.splice(i, 1);
         continue;
       }
-      p.vel.y -= (p.grav ?? 9.8) * dt;
-      p.mesh.position.addScaledVector(p.vel, dt);
-      p.mesh.scale.setScalar(Math.max(0.1, p.life * 3.0));
+      p.vy -= p.grav * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+
+      this._particleDummy.position.set(p.x, p.y, p.z);
+      this._particleDummy.scale.setScalar(Math.max(0.12, p.life * 2.8));
+      this._particleDummy.updateMatrix();
+      this.particleMesh.setMatrixAt(active, this._particleDummy.matrix);
+      this.particleMesh.setColorAt(active, this._particleCol.setHex(p.colorHex));
+      active += 1;
+    }
+    this.particleMesh.count = active;
+    if (active > 0) {
+      this.particleMesh.instanceMatrix.needsUpdate = true;
+      if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
     }
   }
 
@@ -2084,14 +2179,15 @@ export class ShadowDuelGame {
     const [f1, f2] = this.fighters;
     if (!f1 || !f2) return;
     [f1, f2].forEach((f, idx) => {
-      const hFade = THREE.MathUtils.clamp(1.0 - f.pos.y * 0.42, 0.25, 1.0);
+      const rp = f.renderPos || f.pos;
+      const hFade = THREE.MathUtils.clamp(1.0 - rp.y * 0.42, 0.25, 1.0);
       if (this.rings[idx]) {
-        this.rings[idx].position.set(f.pos.x, 0.022, f.pos.z);
+        this.rings[idx].position.set(rp.x, 0.022, rp.z);
         this.rings[idx].scale.setScalar(THREE.MathUtils.lerp(0.85, 1.0, hFade));
         this.rings[idx].material.opacity = 0.56 * hFade;
       }
       if (this.contactShadows[idx]) {
-        this.contactShadows[idx].position.set(f.pos.x, 0.019, f.pos.z);
+        this.contactShadows[idx].position.set(rp.x, 0.019, rp.z);
         this.contactShadows[idx].scale.setScalar(THREE.MathUtils.lerp(1.22, 0.96, hFade));
         this.contactShadows[idx].material.opacity = 0.85 * hFade;
       }
@@ -2100,20 +2196,21 @@ export class ShadowDuelGame {
 
   _getDesiredCamera() {
     const [f1, f2] = this.fighters;
-    if (!f1 || !f2) return { pos: this.camPos.clone(), look: this.camLook.clone() };
+    if (!f1 || !f2) return { pos: this._camTargetPos.copy(this.camPos), look: this._camTargetLook.copy(this.camLook) };
 
-    const midX = (f1.pos.x + f2.pos.x) * 0.5;
-    const dist = Math.abs(f2.pos.x - f1.pos.x);
-    const maxY = Math.max(f1.pos.y, f2.pos.y);
+    const p1 = f1.renderPos || f1.pos;
+    const p2 = f2.renderPos || f2.pos;
+    const midX = (p1.x + p2.x) * 0.5;
+    const dist = Math.abs(p2.x - p1.x);
+    const maxY = Math.max(p1.y, p2.y);
     const vp = this._getViewportSize();
     const aspect = Math.max(0.5, vp.width / vp.height);
     const portraitPad = aspect < 1.0 ? (1.0 - aspect) * 4.4 : 0;
 
     if (this.gameState === 'menu') {
-      return {
-        pos: new THREE.Vector3(0.0, 1.85, 7.6 + portraitPad * 0.8),
-        look: new THREE.Vector3(0.0, 1.55, -1.2),
-      };
+      this._camTargetPos.set(0.0, 1.85, 7.6 + portraitPad * 0.8);
+      this._camTargetLook.set(0.0, 1.55, -1.2);
+      return { pos: this._camTargetPos, look: this._camTargetLook };
     }
 
     let zoomZ = THREE.MathUtils.clamp(5.10 + dist * 0.65 + portraitPad, 5.3, 10.4);
@@ -2123,16 +2220,16 @@ export class ShadowDuelGame {
     if (this.koSlowTimer > 0) {
       const loser = f1.hp <= 0 ? f1 : f2.hp <= 0 ? f2 : null;
       if (loser) {
-        targetX = THREE.MathUtils.lerp(targetX, loser.pos.x, 0.55);
+        const lp = loser.renderPos || loser.pos;
+        targetX = THREE.MathUtils.lerp(targetX, lp.x, 0.55);
         zoomZ -= 1.35;
-        targetY = 1.35 + loser.pos.y * 0.4;
+        targetY = 1.35 + lp.y * 0.4;
       }
     }
 
-    return {
-      pos: new THREE.Vector3(targetX, targetY, ARENA.laneZ + zoomZ),
-      look: new THREE.Vector3(targetX, 1.25 + maxY * 0.25, -1.2),
-    };
+    this._camTargetPos.set(targetX, targetY, ARENA.laneZ + zoomZ);
+    this._camTargetLook.set(targetX, 1.25 + maxY * 0.25, -1.2);
+    return { pos: this._camTargetPos, look: this._camTargetLook };
   }
 
   _snapCameraImmediate() {
@@ -2183,21 +2280,41 @@ export class ShadowDuelGame {
     const [f1, f2] = this.fighters;
     if (!f1 || !f2) return;
 
-    const p1Pct = `${Math.max(0, Math.min(100, (f1.hp / Math.max(1, f1.maxHp)) * 100))}%`;
-    const p2Pct = `${Math.max(0, Math.min(100, (f2.hp / Math.max(1, f2.maxHp)) * 100))}%`;
-    if (this.ui.p1HpFill) this.ui.p1HpFill.style.width = p1Pct;
-    if (this.ui.p1HpTrail) this.ui.p1HpTrail.style.width = p1Pct;
-    if (this.ui.p2HpFill) this.ui.p2HpFill.style.width = p2Pct;
-    if (this.ui.p2HpTrail) this.ui.p2HpTrail.style.width = p2Pct;
+    const c = this._hudCache;
+    const setW = (el, k, val) => {
+      if (el && c[k] !== val) {
+        c[k] = val;
+        el.style.width = val;
+      }
+    };
+    const setTxt = (el, k, val) => {
+      if (el && c[k] !== val) {
+        c[k] = val;
+        el.textContent = val;
+      }
+    };
 
-    if (this.ui.p1Super) this.ui.p1Super.style.width = `${Math.round(f1.superMeter)}%`;
-    if (this.ui.p2Super) this.ui.p2Super.style.width = `${Math.round(f2.superMeter)}%`;
-    if (this.ui.p1SuperTag) this.ui.p1SuperTag.textContent = `SHADOW ${Math.round(f1.superMeter)}%`;
-    if (this.ui.p2SuperTag) this.ui.p2SuperTag.textContent = `SHADOW ${Math.round(f2.superMeter)}%`;
+    const p1Pct = `${Math.max(0, Math.min(100, (f1.hp / Math.max(1, f1.maxHp)) * 100)).toFixed(1)}%`;
+    const p2Pct = `${Math.max(0, Math.min(100, (f2.hp / Math.max(1, f2.maxHp)) * 100)).toFixed(1)}%`;
+    setW(this.ui.p1HpFill, 'p1Hp', p1Pct);
+    setW(this.ui.p1HpTrail, 'p1Tr', p1Pct);
+    setW(this.ui.p2HpFill, 'p2Hp', p2Pct);
+    setW(this.ui.p2HpTrail, 'p2Tr', p2Pct);
+
+    const s1 = Math.round(f1.superMeter);
+    const s2 = Math.round(f2.superMeter);
+    setW(this.ui.p1Super, 'p1Sw', `${s1}%`);
+    setW(this.ui.p2Super, 'p2Sw', `${s2}%`);
+    setTxt(this.ui.p1SuperTag, 'p1St', `SHADOW ${s1}%`);
+    setTxt(this.ui.p2SuperTag, 'p2St', `SHADOW ${s2}%`);
 
     if (this.ui.touchSpecial) {
       const me = this.fighters[this.mySlot - 1] || f1;
-      this.ui.touchSpecial.classList.toggle('ready', me.superMeter >= 50);
+      const ready = me.superMeter >= 50;
+      if (c.spReady !== ready) {
+        c.spReady = ready;
+        this.ui.touchSpecial.classList.toggle('ready', ready);
+      }
     }
 
     const renderDots = (wins, reverse = false) => {
@@ -2206,28 +2323,59 @@ export class ShadowDuelGame {
       if (reverse) arr.reverse();
       return arr.join(' ');
     };
-    if (this.ui.p1Dots) this.ui.p1Dots.textContent = renderDots(this.p1Wins, false);
-    if (this.ui.p2Dots) this.ui.p2Dots.textContent = renderDots(this.p2Wins, true);
-    if (this.ui.hudRoundLabel) this.ui.hudRoundLabel.textContent = `ROUND ${this.round}`;
-    if (this.ui.hudTimer) {
-      const totalSec = Math.max(0, Math.ceil(this.roundTimer));
-      const m = Math.floor(totalSec / 60);
-      const s = String(totalSec % 60).padStart(2, '0');
-      this.ui.hudTimer.textContent = `${m}:${s}`;
-    }
+    setTxt(this.ui.p1Dots, 'd1', renderDots(this.p1Wins, false));
+    setTxt(this.ui.p2Dots, 'd2', renderDots(this.p2Wins, true));
+    setTxt(this.ui.hudRoundLabel, 'rl', `ROUND ${this.round}`);
+    const totalSec = Math.max(0, Math.ceil(this.roundTimer));
+    const m = Math.floor(totalSec / 60);
+    const s = String(totalSec % 60).padStart(2, '0');
+    setTxt(this.ui.hudTimer, 'tm', `${m}:${s}`);
 
     if (this.ui.comboP1) {
-      this.ui.comboP1.classList.toggle('hidden', f1.comboCount < 2);
-      if (f1.comboCount >= 2) this.ui.comboP1.textContent = `${f1.comboCount} HIT COMBO!`;
+      const show1 = f1.comboCount >= 2;
+      if (c.c1Vis !== show1) {
+        c.c1Vis = show1;
+        this.ui.comboP1.classList.toggle('hidden', !show1);
+      }
+      if (show1) setTxt(this.ui.comboP1, 'c1Txt', `${f1.comboCount} HIT COMBO!`);
     }
     if (this.ui.comboP2) {
-      this.ui.comboP2.classList.toggle('hidden', f2.comboCount < 2);
-      if (f2.comboCount >= 2) this.ui.comboP2.textContent = `${f2.comboCount} HIT COMBO!`;
+      const show2 = f2.comboCount >= 2;
+      if (c.c2Vis !== show2) {
+        c.c2Vis = show2;
+        this.ui.comboP2.classList.toggle('hidden', !show2);
+      }
+      if (show2) setTxt(this.ui.comboP2, 'c2Txt', `${f2.comboCount} HIT COMBO!`);
     }
 
     if (this.ui.hudNetPill && this.mode === 'wifi') {
       const tag = this.net.roomCode ? `ROOM ${this.net.roomCode}` : 'ONLINE';
-      this.ui.hudNetPill.textContent = `${tag} · ${this.net.pingMs || '--'}ms`;
+      setTxt(this.ui.hudNetPill, 'np', `${tag} · ${this.net.pingMs || '--'}ms`);
+    }
+  }
+
+  _updateAdaptivePerformance(rawDt) {
+    if (this.qualityMode !== 'auto' || document.hidden || rawDt <= 0.001) return;
+    if (this.ui.loadingScreen && !this.ui.loadingScreen.classList.contains('hidden')) return;
+    this._perfWatchTimer += rawDt;
+    if (this._perfWatchTimer < 1.8) return;
+    this._perfWatchTimer = 0;
+
+    // Step DPR smoothly down when frame pacing dips below 44 FPS, recover cleanly above 57 FPS
+    const isSwiftShader = /SwiftShader|llvmpipe/i.test(String(this.renderer.getContext()?.getParameter?.(this.renderer.getContext().RENDERER) || ''));
+    if (isSwiftShader) return;
+
+    if (this.avgFps < 44) {
+      if (this.adaptiveDprCap > 0.88) {
+        this.adaptiveDprCap = Math.max(0.85, Number((this.adaptiveDprCap - 0.18).toFixed(2)));
+        this._applyQuality();
+      } else if (this.adaptiveShadows) {
+        this.adaptiveShadows = false;
+        this._applyQuality();
+      }
+    } else if (this.avgFps > 57 && this.adaptiveDprCap < (this.isLowEndDevice ? 1.15 : 1.5)) {
+      this.adaptiveDprCap = Math.min(this.isLowEndDevice ? 1.15 : 1.5, Number((this.adaptiveDprCap + 0.12).toFixed(2)));
+      this._applyQuality();
     }
   }
 
@@ -2239,6 +2387,11 @@ export class ShadowDuelGame {
       this._fpsSamples.push(1 / rawDt);
       if (this._fpsSamples.length > 45) this._fpsSamples.shift();
       this.avgFps = this._fpsSamples.reduce((a, b) => a + b, 0) / this._fpsSamples.length;
+    }
+
+    // Pause background 3D scene rendering while interactive full-screen loading video plays
+    if (this.ui.loadingScreen && !this.ui.loadingScreen.classList.contains('hidden')) {
+      return;
     }
 
     if (this.input.consumePauseEdge()) {
@@ -2351,10 +2504,16 @@ export class ShadowDuelGame {
         }
       }
 
-      // Fixed 60 Hz physics accumulator decoupled from rendering FPS
+      // Fixed 60 Hz physics accumulator decoupled from rendering FPS + sub-frame interpolation
       this.physAccumulator = Math.min(this.physAccumulator + scaledDt, FIXED_DT * 4);
       while (this.physAccumulator >= FIXED_DT) {
         this.physAccumulator -= FIXED_DT;
+        f1.prevPos.copy(f1.pos);
+        f2.prevPos.copy(f2.pos);
+        for (const p of this.dynProps) {
+          p.prevPos.copy(p.currPos);
+          p.prevQuat.copy(p.currQuat);
+        }
         if (this.mode === 'solo') {
           const p1In = this.input.getInput();
           const aiIn = this._getAiInput(FIXED_DT, f2, f1);
@@ -2374,6 +2533,10 @@ export class ShadowDuelGame {
           this._updateRemoteFighter(remote, FIXED_DT);
           this._resolveBodySeparation();
         }
+        for (const p of this.dynProps) {
+          p.currPos.set(p.body.position.x, p.body.position.y, p.body.position.z);
+          p.currQuat.set(p.body.quaternion.x, p.body.quaternion.y, p.body.quaternion.z, p.body.quaternion.w);
+        }
         this.physicsStepsTotal += 1;
       }
 
@@ -2387,11 +2550,13 @@ export class ShadowDuelGame {
 
       f1.model.mixer.update(scaledDt);
       f2.model.mixer.update(scaledDt);
+      this._applyRenderInterpolation(this.physAccumulator / FIXED_DT);
       this._updateFloorMarkers();
       this._updateEnvironmentAnimation(rawDt);
       this._updateParticles(rawDt);
       this._updateCamera(rawDt);
       this._updateHud();
+      this._updateAdaptivePerformance(rawDt);
     } else if (f1 && f2) {
       f1.model.mixer.update(0);
       f2.model.mixer.update(0);

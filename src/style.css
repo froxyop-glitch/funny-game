@@ -148,8 +148,7 @@ html, body {
   align-items: center;
   justify-content: center;
   padding: 12px;
-  background: radial-gradient(circle at top center, rgba(225, 29, 72, 0.16), rgba(9, 8, 16, 0.88) 65%);
-  backdrop-filter: blur(8px);
+  background: radial-gradient(circle at top center, rgba(225, 29, 72, 0.16), rgba(9, 8, 16, 0.86) 65%);
   z-index: 30;
 }
 
@@ -634,8 +633,7 @@ h2 {
   z-index: 2;
   width: min(94vw, 660px);
   padding: 12px 16px;
-  background: rgba(11, 9, 18, 0.82);
-  backdrop-filter: blur(10px);
+  background: rgba(11, 9, 18, 0.88);
 }
 
 .loading-title {
@@ -713,11 +711,10 @@ h2 {
 
 .fighter-hud {
   min-width: 0;
-  background: rgba(11, 9, 18, 0.78);
+  background: rgba(11, 9, 18, 0.86);
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 12px;
   padding: 8px 10px;
-  backdrop-filter: blur(6px);
 }
 
 .fighter-meta {
@@ -775,6 +772,7 @@ h2 {
   width: 100%;
   background: #fde047;
   transition: width 0.45s ease;
+  will-change: width;
 }
 
 .hp-fill {
@@ -784,6 +782,7 @@ h2 {
   left: 0;
   width: 100%;
   transition: width 0.08s linear;
+  will-change: width;
 }
 
 .hp-fill.p1 {
